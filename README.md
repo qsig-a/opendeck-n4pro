@@ -16,7 +16,7 @@ which supports many more decks. Use that plugin if you have a different one.
 | 10 LCD keys | Images, press and release |
 | 4 knobs | Turn and press. The deck doesn't report when a knob is released, so holding one isn't possible |
 | Knob LEDs | Color and brightness |
-| Background | An image, animated GIF or MP4 video behind the keys and touch strip, optionally a different one per profile |
+| [Background](#backgrounds) | An image, animated GIF or MP4 video behind the keys and touch strip, optionally a different one per profile |
 | Touch strip | One continuous image, taps with position, and swipes as an extra knob |
 | Vibration | On or off |
 | Sleep, wake and replugging | Yes |
@@ -99,7 +99,7 @@ vibration = false
 # Crop dark padding around knob images on the strip.
 auto_crop = false
 
-# Image behind the keys and touch strip.
+# Image, GIF or MP4 video behind the keys and touch strip.
 # background = "background.png"
 
 # Let the background show through black areas of key and knob images.
@@ -121,52 +121,92 @@ colors = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]]
 # Backgrounds for specific OpenDeck profiles.
 # [profile_backgrounds]
 # Default = "background.png"
-# "My games" = "~/Pictures/games.png"
+# "My games" = "~/Videos/games.mp4"
 ```
 
 An optional `leds.toml` in the same folder overrides the `[leds]` section. It uses
 the same settings without the `leds` prefix.
 
-### Background image
+### Backgrounds
 
-Set `background` to a PNG, JPEG, BMP, GIF or MP4 file. It is scaled and cropped to fill the
-800x480 screen, so an image of that size or shape fits exactly. The path can be
-absolute, start with `~/`, or be relative to the folder with `config.toml`. On
-Windows, put the path in single quotes: `'C:\Pictures\deck.png'`.
+Show an image, an animated GIF or a video behind the keys and touch strip. For example,
+a video for most profiles and a GIF for one of them:
+
+```toml
+background = "~/Videos/deck.mp4"
+background_see_through = true
+
+[profile_backgrounds]
+"My games" = "~/Pictures/games.gif"
+```
+
+Replug the deck after changing the file.
+
+| Type | Files |
+| --- | --- |
+| Image | PNG, JPEG, BMP |
+| Animation | GIF |
+| Video | MP4 with the H.264 codec, played without sound |
+
+The background is scaled and cropped to fill the 800x480 screen, so a file of that size
+or shape fits exactly. The path can be absolute, start with `~/`, or be relative to the
+folder with `config.toml`. On Windows, put the path in single quotes:
+`'C:\Pictures\deck.png'`.
+
+If a file is missing or can't be read, the plugin logs a warning and leaves it out: a
+profile falls back to `background`, and without that the background is black.
+
+Backgrounds need the continuous strip, so they don't work with `bgpic = false`. On
+Windows, where the firmware version can't be detected, set `bgpic = true`.
+
+#### See-through icons
 
 The background shows on empty keys, around the key images and behind the touch strip.
 OpenDeck sends key and knob images without transparency, so by default they cover it
 with black. With `background_see_through = true`, black and nearly black pixels let
 the background through. This also applies to dark parts of the icons themselves.
 
-If an image is missing or can't be read, the plugin logs a warning and leaves it out:
-a profile falls back to `background`, and without that the background is black. The background needs the continuous strip, so it doesn't work with
-`bgpic = false`. On Windows, where the firmware version can't be detected, set
-`bgpic = true`.
+#### A background for each profile
 
-To use a different image in some profiles, list them under `[profile_backgrounds]` with
-the profile names from OpenDeck. Put names with spaces or other special characters in
-quotes. Other profiles use `background`, or stay black without it. Like any TOML
-section, this one goes below the settings that aren't in a section. If you rename a
-profile, change its name here too.
+List profiles under `[profile_backgrounds]` with their names from OpenDeck. Put names
+with spaces or other special characters in quotes. Other profiles use `background`, or
+stay black without it. Like any TOML section, this one goes below the settings that
+aren't in a section. If you rename a profile, change its name here too.
 
 OpenDeck doesn't tell plugins which profile is active, so the plugin reads it from
 OpenDeck's own files. If a future version of OpenDeck changes those, every profile
 uses `background`.
 
-### Animated backgrounds
+#### GIFs and videos
 
-GIFs and MP4 videos play in a loop, also as profile backgrounds. Videos play without
-sound and must use the H.264 codec. HEVC, which iPhones often record, isn't supported.
+GIFs and videos play in a loop. Short ones work best: they are kept in memory, and very
+long ones are cut off with a warning in the log. A large video can stutter the first
+time it plays, because it is still loading.
 
-Short loops work best. An animation starts while the rest is still loading, so a large
-video can stutter the first time it plays. Very long ones are cut off, with a warning in
-the log.
+`background_fps` limits the frame rate, from 1 to 30. Animations above it skip frames
+evenly, but play at their normal speed:
 
-Animations with more than `background_fps` frames per second skip frames evenly, but play
-at their normal speed. For example, a 30 fps video plays at 15 fps by default, and at
-30 fps with `background_fps = 30`. A higher limit compresses detailed frames more. Lower
-it if keys and knobs respond slowly.
+| Frame rate of the file | With `background_fps = 25` (default) | With `background_fps = 30` |
+| --- | --- | --- |
+| 24 or 25 | All frames | All frames |
+| 30 | 15 fps | All frames |
+| 60 | 20 fps | 30 fps |
+
+A higher limit compresses detailed frames more. Lower it if keys and knobs respond
+slowly.
+
+HEVC (H.265) videos, which iPhones often record, aren't supported. Convert them to H.264
+first. macOS can do that by itself:
+
+```sh
+avconvert --preset Preset1280x720 --source input.mov --output deck.mp4
+```
+
+On other systems, use [FFmpeg](https://ffmpeg.org):
+
+```sh
+ffmpeg -i input.mov -an -vf scale=-2:720 -c:v libx264 -pix_fmt yuv420p deck.mp4
+```
 
 ### Knob LED actions
 
