@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [unreleased]
 
+## [0.3.0] - 2026-12-29
+
 - Play animated GIFs and H.264 MP4 videos as backgrounds, also per profile. Limit their frame rate with `background_fps`.
 
 ## [0.2.0] - 2026-12-29
