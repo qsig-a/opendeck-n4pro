@@ -28,28 +28,55 @@ builds haven't been tested on a deck.
 Requires OpenDeck 2.5.0 or newer. The LED brightness gauge needs 2.14 or newer.
 
 1. **Remove the opendeck-akp05 plugin if you have it.** Both plugins would control the deck at the same time.
-2. Build the plugin (see [Building](#building)).
+2. Download `opendeck-n4pro.plugin.zip` from the [latest release](https://github.com/qsig-a/opendeck-n4pro/releases/latest), or [build it yourself](#building).
 3. In OpenDeck, choose **Plugins → Install from file** and select the ZIP.
 4. On Linux, copy the [udev rules](./40-opendeck-n4pro.rules) to `/etc/udev/rules.d/`, run `sudo udevadm control --reload-rules`, and replug the deck.
+
+OpenDeck shows a fifth knob for this deck. That one is for [swiping the touch strip](#touch-strip-and-the-fifth-knob).
 
 OpenDeck treats the deck as a new device, so profiles made with opendeck-akp05
 don't carry over.
 
-## Touch strip
+## Touch strip and the fifth knob
 
-**Taps** are sent to the action on the knob below as a touch event. Many actions,
+**OpenDeck shows five knobs, but the deck has four. The fifth one is for swiping the
+touch strip.**
+
+![Swiping the touch strip on the deck is the fifth knob in OpenDeck](docs/layout.svg)
+
+| On the deck | In OpenDeck |
+| --- | --- |
+| Swipe left | Knob 5 turns anticlockwise |
+| Swipe right | Knob 5 turns clockwise |
+| Tap the strip above a knob | Touch event for that knob's action |
+
+You can put any knob action on knob 5. It can only be turned, not pressed, and its
+icon doesn't appear on the deck.
+
+### Switch profiles by swiping
+
+1. In OpenDeck, create the profiles you want to swipe between.
+2. Drag **Switch Profile** onto knob 5.
+3. Enter a profile name under **Dial rotate anticlockwise** (swipe left) and **Dial rotate clockwise** (swipe right). Names must match exactly; for a profile in a folder, use `Folder/Name`.
+4. Repeat this in each of those profiles. Otherwise you can swipe into a profile but not back out.
+
+For example, with three profiles:
+
+| Profile | Dial rotate anticlockwise | Dial rotate clockwise |
+| --- | --- | --- |
+| Default | Work | Games |
+| Work | Games | Default |
+| Games | Default | Work |
+
+The plugin can't switch profiles by itself, because OpenDeck only accepts that from
+its own actions.
+
+### Taps
+
+Taps are sent to the action on the knob below as a touch event. Many actions,
 including the ones that come with OpenDeck, only respond to the knob itself. To
-make a tap press the knob instead, set `strip_taps = "press"`.
-
-**Swipes** turn the fifth knob that OpenDeck shows for this deck. It isn't a real
-knob: swiping right turns it clockwise and swiping left anticlockwise. Put any knob
-action on it.
-
-To switch profiles by swiping, put OpenDeck's **Switch Profile** action on the fifth
-knob and enter the profile names under *Dial rotate anticlockwise* (swipe left) and
-*Dial rotate clockwise* (swipe right). Do this in every profile you want to swipe
-from. OpenDeck only lets its own actions switch profiles, so the plugin can't do it
-by itself.
+make a tap press the knob instead, set `strip_taps = "press"` in the
+[configuration](#configuration).
 
 ## Configuration
 

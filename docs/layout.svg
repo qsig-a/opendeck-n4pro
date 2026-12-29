@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" width="900" height="470" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+  <title>Swiping the touch strip on the deck is the fifth knob in OpenDeck</title>
+  <rect width="900" height="470" rx="16" fill="#15161c"/>
+  <text x="215" y="42" font-size="20" fill="#f4f5f8" text-anchor="middle" font-weight="600">On the deck</text>
+  <text x="665" y="42" font-size="20" fill="#f4f5f8" text-anchor="middle" font-weight="600">In OpenDeck</text>
+  <rect x="40" y="66" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="112" y="66" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="184" y="66" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="256" y="66" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="328" y="66" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="40" y="138" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="112" y="138" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="184" y="138" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="256" y="138" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="328" y="138" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="490" y="66" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="562" y="66" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="634" y="66" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="706" y="66" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="778" y="66" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="490" y="138" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="562" y="138" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="634" y="138" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="706" y="138" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="778" y="138" width="62" height="62" rx="10" fill="none" stroke="#a9adba" stroke-width="2"/>
+  <rect x="40" y="218" width="350" height="56" rx="10" fill="#b06bff" fill-opacity=".18" stroke="#b06bff" stroke-width="2"/>
+  <path d="M110 246H320M124 234l-14 12l14 12M306 234l14 12l-14 12" fill="none" stroke="#b06bff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="84.0" cy="324" r="28" fill="none" stroke="#ff4d5e" stroke-width="4"/>
+  <text x="84.0" y="330" font-size="17" fill="#f4f5f8" text-anchor="middle" font-weight="400">1</text>
+  <circle cx="521" cy="246" r="31" fill="none" stroke="#ff4d5e" stroke-width="4"/>
+  <text x="521" y="252" font-size="17" fill="#f4f5f8" text-anchor="middle" font-weight="400">1</text>
+  <circle cx="171.5" cy="324" r="28" fill="none" stroke="#ffb02e" stroke-width="4"/>
+  <text x="171.5" y="330" font-size="17" fill="#f4f5f8" text-anchor="middle" font-weight="400">2</text>
+  <circle cx="593" cy="246" r="31" fill="none" stroke="#ffb02e" stroke-width="4"/>
+  <text x="593" y="252" font-size="17" fill="#f4f5f8" text-anchor="middle" font-weight="400">2</text>
+  <circle cx="259.0" cy="324" r="28" fill="none" stroke="#2fd39a" stroke-width="4"/>
+  <text x="259.0" y="330" font-size="17" fill="#f4f5f8" text-anchor="middle" font-weight="400">3</text>
+  <circle cx="665" cy="246" r="31" fill="none" stroke="#2fd39a" stroke-width="4"/>
+  <text x="665" y="252" font-size="17" fill="#f4f5f8" text-anchor="middle" font-weight="400">3</text>
+  <circle cx="346.5" cy="324" r="28" fill="none" stroke="#4a9dff" stroke-width="4"/>
+  <text x="346.5" y="330" font-size="17" fill="#f4f5f8" text-anchor="middle" font-weight="400">4</text>
+  <circle cx="737" cy="246" r="31" fill="none" stroke="#4a9dff" stroke-width="4"/>
+  <text x="737" y="252" font-size="17" fill="#f4f5f8" text-anchor="middle" font-weight="400">4</text>
+  <circle cx="809" cy="246" r="31" fill="#b06bff" fill-opacity=".18" stroke="#b06bff" stroke-width="4"/>
+  <text x="809" y="252" font-size="17" fill="#f4f5f8" text-anchor="middle" font-weight="600">5</text>
+  <path d="M809 324V290M800 300l9 -11l9 11" fill="none" stroke="#b06bff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="840" y="350" font-size="18" fill="#b06bff" text-anchor="end" font-weight="600">Knob 5 = swiping the strip</text>
+  <path d="M40 384H860" stroke="#3a3d49"/>
+  <text x="450" y="416" font-size="18" fill="#f4f5f8" text-anchor="middle" font-weight="400">Swipe left turns knob 5 anticlockwise. Swipe right turns it clockwise.</text>
+  <text x="450" y="444" font-size="16" fill="#a9adba" text-anchor="middle" font-weight="400">Knobs 1 to 4 are the real knobs, in the same order.</text>
+</svg>

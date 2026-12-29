@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [unreleased]
 
 - New artwork: the plugin icon shows the N4 Pro, and each LED action has its own icon.
+- Explain the fifth knob and swiping in the README, with a picture.
 
 ## [0.1.0] - 2026-12-29
 
