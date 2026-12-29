@@ -26,9 +26,6 @@ pub struct Config {
     pub auto_crop: bool,
     /// What a tap on the touch strip does.
     pub strip_taps: StripTaps,
-    /// Profiles to swipe through, in order. `None` — all, alphabetically;
-    /// an empty list disables swiping.
-    pub swipe_profiles: Option<Vec<String>>,
     pub leds: LedConfig,
 }
 

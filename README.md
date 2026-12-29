@@ -16,7 +16,7 @@ which supports many more decks. Use that plugin if you have a different one.
 | 10 LCD keys | Images, press and release |
 | 4 knobs | Turn and press. The deck doesn't report when a knob is released, so holding one isn't possible |
 | Knob LEDs | Color and brightness |
-| Touch strip | One continuous image, taps with position, and swipes to switch profiles |
+| Touch strip | One continuous image, taps with position, and swipes as an extra knob |
 | Vibration | On or off |
 | Sleep, wake and replugging | Yes |
 
@@ -41,9 +41,15 @@ don't carry over.
 including the ones that come with OpenDeck, only respond to the knob itself. To
 make a tap press the knob instead, set `strip_taps = "press"`.
 
-**Swipes** switch profiles: left for the next one, right for the previous one.
-You need at least two profiles. By default they are in alphabetical order; use
-`swipe_profiles` to choose which ones and in what order.
+**Swipes** turn the fifth knob that OpenDeck shows for this deck. It isn't a real
+knob: swiping right turns it clockwise and swiping left anticlockwise. Put any knob
+action on it.
+
+To switch profiles by swiping, put OpenDeck's **Switch Profile** action on the fifth
+knob and enter the profile names under *Dial rotate anticlockwise* (swipe left) and
+*Dial rotate clockwise* (swipe right). Do this in every profile you want to swipe
+from. OpenDeck only lets its own actions switch profiles, so the plugin can't do it
+by itself.
 
 ## Configuration
 
@@ -58,9 +64,6 @@ Every setting is optional:
 ```toml
 # "touch" (default) or "press"
 strip_taps = "touch"
-
-# Profiles in a folder are written "Folder/Profile". Use [] to turn swiping off.
-swipe_profiles = ["Default", "Work"]
 
 # Omit to leave the deck's current setting alone.
 vibration = false

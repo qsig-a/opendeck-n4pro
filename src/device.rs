@@ -23,11 +23,10 @@ use crate::{
     managed_device::ManagedDevice,
     mappings::{
         COL_COUNT, CandidateDevice, DEVICE_NAME, DEVICE_TYPE, ENCODER_COUNT, KEY_COUNT,
-        KEY_IMAGE_SIZE, PROTOCOL_VERSION, ROW_COUNT, STRIP_SIZE, TOUCH_IMAGE_SIZE, image_format,
-        uses_full_strip,
+        KEY_IMAGE_SIZE, PROTOCOL_VERSION, ROW_COUNT, STRIP_SIZE, SWIPE_ENCODER, TOUCH_IMAGE_SIZE,
+        image_format, uses_full_strip,
     },
-    profiles,
-    touch::{Touch, TouchTracker},
+    touch::{Swipe, Touch, TouchTracker},
 };
 
 /// Initializes a device and listens for events
@@ -83,7 +82,7 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
             }
             if let Err(err) = device_plugin::register_device(
                 candidate.id.clone(), DEVICE_NAME.to_owned(),
-                ROW_COUNT as u8, COL_COUNT as u8, ENCODER_COUNT as u8, DEVICE_TYPE,
+                ROW_COUNT as u8, COL_COUNT as u8, SWIPE_ENCODER + 1, DEVICE_TYPE,
             ).await {
                 log::error!("Device {} registration failed: {err}", candidate.id);
                 return;
@@ -187,7 +186,7 @@ async fn device_events_task(
                         .unwrap();
                 }
                 InputEvent::Touch(touch) => {
-                    handle_touch(id, device, cfg, touch).await.unwrap();
+                    handle_touch(id, cfg, touch).await.unwrap();
                 }
             }
         }
@@ -196,12 +195,7 @@ async fn device_events_task(
     Ok(())
 }
 
-async fn handle_touch(
-    id: String,
-    device: &ManagedDevice,
-    cfg: &config::Config,
-    touch: Touch,
-) -> OpenActionResult<()> {
+async fn handle_touch(id: String, cfg: &config::Config, touch: Touch) -> OpenActionResult<()> {
     match touch {
         Touch::Tap { dial, x, y, hold } => match cfg.strip_taps {
             StripTaps::Touch => device_plugin::touchscreen_press(id, dial, x, y, hold).await,
@@ -210,12 +204,13 @@ async fn handle_touch(
                 device_plugin::encoder_up(id, dial).await
             }
         },
-        // OpenDeck wakes a sleeping deck on its first input and ignores that
-        // input. It doesn't know about swipes, so report a touch instead.
-        Touch::Swipe(_) if device.is_sleeping().await => {
-            device_plugin::touchscreen_press(id, 0, 0, 0, false).await
+        Touch::Swipe(swipe) => {
+            let ticks = match swipe {
+                Swipe::Left => -1,
+                Swipe::Right => 1,
+            };
+            device_plugin::encoder_change(id, SWIPE_ENCODER, ticks).await
         }
-        Touch::Swipe(swipe) => profiles::switch(&id, cfg.swipe_profiles.as_deref(), swipe).await,
     }
 }
 
@@ -276,6 +271,9 @@ pub async fn handle_set_image(
     strip: Option<&StripCanvas>,
 ) -> Result<(), MirajazzError> {
     let is_encoder = evt.controller.as_deref() == Some("Encoder");
+    if is_encoder && evt.position == Some(SWIPE_ENCODER) {
+        return Ok(());
+    }
     let encoder_strip = strip.filter(|_| is_encoder);
     match (evt.position, evt.image) {
         (Some(position), Some(image)) => {

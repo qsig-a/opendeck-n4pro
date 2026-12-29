@@ -76,10 +76,6 @@ impl<D> ManagedDevice<D> {
         }
     }
 
-    pub async fn is_sleeping(&self) -> bool {
-        *self.power.lock().await == PowerState::Sleeping
-    }
-
     /// Reports an operation error, cancelling this device on fatal errors.
     pub fn handle_error(&self, id: &str, err: MirajazzError) -> bool {
         log::error!("Device {id} error: {err}");

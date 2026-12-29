@@ -723,7 +723,6 @@ dependencies = [
  "mirajazz",
  "openaction",
  "serde",
- "serde_json",
  "tokio",
  "tokio-util",
  "toml",

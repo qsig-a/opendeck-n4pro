@@ -8,7 +8,7 @@ First version of opendeck-n4pro, based on opendeck-akp05 `779a8c1`.
 
 - Support only the VSD Inside N4 Pro, with a separate plugin ID, device namespace and config folder.
 - Send touch strip taps as touch events with a position, instead of pressing the knob below. Set `strip_taps = "press"` for the old behaviour.
-- Switch profiles by swiping the touch strip.
+- Report touch strip swipes as turns of an extra fifth knob.
 - Build and sign the macOS executable on macOS.
 
 The versions below are releases of opendeck-akp05.

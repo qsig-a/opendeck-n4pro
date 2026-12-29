@@ -12,6 +12,9 @@ pub const ROW_COUNT: usize = 2;
 pub const COL_COUNT: usize = 5;
 pub const KEY_COUNT: usize = 15;
 pub const ENCODER_COUNT: usize = 4;
+/// OpenDeck has no swipe events, so swipes turn an extra knob after the real
+/// ones. It has no display and can't be pressed.
+pub const SWIPE_ENCODER: u8 = ENCODER_COUNT as u8;
 pub const DEVICE_TYPE: u8 = 7; // StreamDeckPlus
 pub const PROTOCOL_VERSION: usize = 3;
 
