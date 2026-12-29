@@ -1,13 +1,21 @@
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use mirajazz::{device::Device, error::MirajazzError, state::DeviceStateReader};
 use openaction::global_events::SetImageEvent;
-use tokio::sync::Mutex;
+use tokio::{
+    sync::Mutex,
+    task::{block_in_place, spawn_blocking},
+    time::sleep,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    device::{StripCanvas, handle_set_image, restore_background},
-    mappings::{VSD_N4_PRO_PID, VSDINSIDE_VID},
+    animation::{Animation, FrameCache, LOAD_INTERVAL},
+    device::{StripCanvas, handle_set_image, restore_background, send_bgpic_jpeg},
+    mappings::{PANEL_SIZE, VSD_N4_PRO_PID, VSDINSIDE_VID},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -124,6 +132,58 @@ impl ManagedDevice {
             Ok(())
         })
         .await
+    }
+
+    /// Plays animated backgrounds, following profile changes. Only returns errors.
+    pub async fn animate(&self) -> Result<(), MirajazzError> {
+        let Some(strip) = &self.strip else {
+            return std::future::pending().await;
+        };
+        loop {
+            let Some(background) = strip.background() else {
+                strip.background_changed().await;
+                continue;
+            };
+            let Some(animation) = background.animation() else {
+                strip.background_changed().await;
+                continue;
+            };
+            let loading = background.clone();
+            // Does nothing if it has been loaded before.
+            spawn_blocking(move || loading.animation().map(Animation::load));
+
+            let mut cache = FrameCache::default();
+            let mut start = None;
+            let mut shown = None;
+            loop {
+                // Late frames are dropped, because this only depends on the time.
+                let elapsed = start.map_or(Duration::ZERO, |start: Instant| start.elapsed());
+                let position = animation.position(elapsed);
+                let wait = position.map_or(LOAD_INTERVAL, |(_, left)| left);
+                let next = Instant::now() + wait;
+                if let Some((index, _)) = position
+                    && shown != Some(index)
+                {
+                    start.get_or_insert_with(Instant::now);
+                    shown = Some(index);
+                    self.with_awake_device(async |device| {
+                        let jpeg = block_in_place(|| {
+                            strip.animation_frame(&background, animation, index, &mut cache)
+                        })?;
+                        match jpeg {
+                            Some(jpeg) => send_bgpic_jpeg(device, PANEL_SIZE, jpeg).await,
+                            None => Ok(()),
+                        }
+                    })
+                    .await?;
+                }
+                tokio::select! {
+                    biased;
+                    _ = strip.background_changed() => break,
+                    _ = sleep(next.saturating_duration_since(Instant::now())) => {},
+                }
+            }
+        }
     }
 
     pub async fn set_brightness(&self, brightness: u8) -> Result<(), MirajazzError> {

@@ -20,6 +20,7 @@ use watcher::watcher_task;
 use tokio::signal::unix::{SignalKind, signal};
 
 mod actions;
+mod animation;
 mod background;
 mod config;
 mod device;
@@ -30,6 +31,7 @@ mod managed_device;
 mod mappings;
 mod profile;
 mod touch;
+mod video;
 mod watcher;
 
 pub static DEVICES: LazyLock<RwLock<HashMap<String, Arc<ManagedDevice>>>> =
