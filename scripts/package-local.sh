@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-id=com.github.qsig-a.opendeck-n4pro.sdPlugin
+id=io.github.qsig-a.opendeck-n4pro.sdPlugin
 archive=$PWD/build/opendeck-n4pro-local.plugin.zip
 stage=$(mktemp -d)
 trap 'rm -r -- "$stage"' EXIT

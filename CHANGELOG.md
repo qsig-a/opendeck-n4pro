@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [unreleased]
 
+## [0.1.2] - 2026-12-29
+
+- Change the plugin ID from `com.github.qsig-a.opendeck-n4pro` to `io.github.qsig-a.opendeck-n4pro`. OpenDeck treats this as a different plugin: remove the old version before installing this one, then add your Knob LED actions again. Profiles and settings carry over.
+
 ## [0.1.1] - 2026-12-29
 
 - New artwork: the plugin icon shows the N4 Pro, and each LED action has its own icon. LED actions already on a profile keep the old icon until you remove them and add them again.
