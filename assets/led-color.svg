@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Knob LED Color</title>
+  <rect width="256" height="256" fill="#15161c"/>
+  <path d="M133.7 46.2A82 82 0 0 1 196.0 82.1" fill="none" stroke="#ff4d5e" stroke-width="20"/>
+  <path d="M201.7 92.1A82 82 0 0 1 201.7 163.9" fill="none" stroke="#ffb02e" stroke-width="20"/>
+  <path d="M196.0 173.9A82 82 0 0 1 133.7 209.8" fill="none" stroke="#f7e948" stroke-width="20"/>
+  <path d="M122.3 209.8A82 82 0 0 1 60.0 173.9" fill="none" stroke="#2fd39a" stroke-width="20"/>
+  <path d="M54.3 163.9A82 82 0 0 1 54.3 92.1" fill="none" stroke="#4a9dff" stroke-width="20"/>
+  <path d="M60.0 82.1A82 82 0 0 1 122.3 46.2" fill="none" stroke="#b06bff" stroke-width="20"/>
+  <circle cx="128" cy="128" r="54" fill="#f4f5f8"/>
+  <path d="M128.0 108.0L128.0 90.0" stroke="#15161c" stroke-width="12" stroke-linecap="round"/>
+</svg>

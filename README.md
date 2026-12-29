@@ -128,6 +128,4 @@ contributors, whose commits are kept in this repository's history. It builds on
 [mirajazz](https://github.com/4ndv/mirajazz) by Andrey Viktorov, and on
 [elgato-streamdeck](https://github.com/streamduck-org/elgato-streamdeck).
 
-The icon is from [naerschhersch/opendeck-akp05](https://github.com/naerschhersch/opendeck-akp05/).
-
 Licensed under the [GPL-3.0](LICENSE).
