@@ -1,4 +1,4 @@
-id := "com.github.qsig-a.opendeck-n4pro.sdPlugin"
+id := "io.github.qsig-a.opendeck-n4pro.sdPlugin"
 
 release: bump tag
 

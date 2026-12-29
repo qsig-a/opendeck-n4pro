@@ -2,8 +2,8 @@
   "Name": "VSD Inside N4 Pro",
   "Description": "Device support for the VSD Inside Stream Dock N4 Pro",
   "Author": "qsig-a, based on opendeck-akp05 by ambiso and contributors",
-  "Version": "0.1.1",
-  "PluginUUID": "com.github.qsig-a.opendeck-n4pro",
+  "Version": "0.1.2",
+  "PluginUUID": "io.github.qsig-a.opendeck-n4pro",
   "CodePathLin": "opendeck-n4pro-linux",
   "CodePathMac": "opendeck-n4pro-mac",
   "CodePathWin": "opendeck-n4pro-win.exe",
@@ -17,7 +17,7 @@
   "Actions": [
     {
       "Name": "Knob LED Color",
-      "UUID": "com.github.qsig-a.opendeck-n4pro.ledcolor",
+      "UUID": "io.github.qsig-a.opendeck-n4pro.ledcolor",
       "Icon": "assets/led-color",
       "Tooltip": "Set the knob LED color on all connected decks",
       "Controllers": ["Keypad"],
@@ -26,7 +26,7 @@
     },
     {
       "Name": "Knob LED Brightness",
-      "UUID": "com.github.qsig-a.opendeck-n4pro.ledbrightness",
+      "UUID": "io.github.qsig-a.opendeck-n4pro.ledbrightness",
       "Icon": "assets/led-brightness-icon",
       "Tooltip": "Turn to dim the knob LEDs on all connected decks. Press the knob or tap the strip to turn them off or restore brightness.",
       "Controllers": ["Encoder"],
