@@ -1,0 +1,75 @@
+name: Package
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux and Windows
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - name: Native build, tests, formatting, lint, and audit
+        run: nix flake check --print-build-logs
+      - name: Build release executables
+        run: |
+          nix build .#linux-static --out-link result-linux --print-build-logs
+          nix build .#windows --out-link result-windows --print-build-logs
+          mkdir -p binaries
+          cp result-linux/bin/opendeck-n4pro binaries/opendeck-n4pro-linux
+          cp result-windows/bin/opendeck-n4pro.exe binaries/opendeck-n4pro-win.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binaries-linux-windows
+          path: binaries/
+          if-no-files-found: error
+
+  build-mac:
+    name: macOS
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: cargo test --locked
+      - name: Build, sign and launch the universal executable
+        run: scripts/build-mac.sh --universal
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binaries-mac
+          path: build/binaries/
+          if-no-files-found: error
+
+  package:
+    needs: [build, build-mac]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+          path: binaries
+      - name: Package all platforms
+        run: nix run .#package-plugin -- binaries opendeck-n4pro.plugin.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: opendeck-n4pro.plugin
+          path: opendeck-n4pro.plugin.zip
+          if-no-files-found: error
+      - name: Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: opendeck-n4pro.plugin.zip
