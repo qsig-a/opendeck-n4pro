@@ -12,11 +12,12 @@ use mirajazz::{
     state::DeviceStateUpdate,
 };
 use openaction::{OpenActionResult, device_plugin, global_events::SetImageEvent};
-use tokio::time::{interval, timeout};
+use tokio::time::{interval, sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
     DEVICES,
+    background::{self, Background, Backgrounds},
     config::{self, StripTaps},
     inputs::{self, InputEvent},
     led_control,
@@ -26,6 +27,7 @@ use crate::{
         KEY_IMAGE_SIZE, PROTOCOL_VERSION, ROW_COUNT, STRIP_SIZE, SWIPE_ENCODER, TOUCH_IMAGE_SIZE,
         image_format, uses_full_strip,
     },
+    profile::ProfileFile,
     touch::{Swipe, Touch, TouchTracker},
 };
 
@@ -50,7 +52,22 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
             );
         }
 
-        let strip = full_strip.then(|| StripCanvas::new(cfg.auto_crop));
+        let strip = if full_strip {
+            let backgrounds = tokio::task::block_in_place(|| Backgrounds::from_config(&cfg));
+            let profile_file = if backgrounds.depend_on_profile() {
+                ProfileFile::new(&candidate.id)
+            } else {
+                None
+            };
+            let strip = StripCanvas::new(cfg.auto_crop, backgrounds, profile_file);
+            strip.refresh_profile().await;
+            Some(strip)
+        } else {
+            if cfg.background.is_some() || !cfg.profile_backgrounds.is_empty() {
+                log::warn!("Ignoring the background, because the continuous strip is off");
+            }
+            None
+        };
         device.set_brightness(50).await?;
         clear_display(&device, strip.as_ref()).await?;
 
@@ -90,6 +107,7 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
             tokio::select! {
                 _ = device_events_task(&candidate, &device, &cfg) => {},
                 _ = keepalive_task(&candidate, &device) => {},
+                _ = profile_task(&candidate, &device) => {},
             }
         } => {},
     };
@@ -237,6 +255,24 @@ async fn keepalive_task(
     Ok(())
 }
 
+/// Catches profile changes that no cleared display announced in time.
+async fn profile_task(candidate: &CandidateDevice, device: &ManagedDevice) {
+    if !device.depends_on_profile() {
+        return std::future::pending().await;
+    }
+    let mut interval = interval(Duration::from_secs(1));
+
+    loop {
+        interval.tick().await;
+
+        if let Err(e) = device.refresh_profile().await
+            && !device.handle_error(&candidate.id, e)
+        {
+            break;
+        }
+    }
+}
+
 fn map_position(mut position: u8, is_encoder: bool) -> Result<u8, MirajazzError> {
     if is_encoder {
         position += 10;
@@ -313,7 +349,16 @@ pub async fn handle_set_image(
                 image
             };
 
-            device.set_button_image(position, format, image).await?;
+            let see_through = strip.is_some_and(StripCanvas::see_through);
+            let png = if see_through && !is_encoder {
+                background::see_through_key(&image)?
+            } else {
+                None
+            };
+            match png {
+                Some(png) => device.write_image(position, &png).await?,
+                None => device.set_button_image(position, format, image).await?,
+            }
             device.flush().await?;
         }
         (Some(position), None) => {
@@ -325,6 +370,9 @@ pub async fn handle_set_image(
             device.flush().await?;
         }
         (None, None) => {
+            if let Some(strip) = strip {
+                strip.wait_for_profile_switch().await;
+            }
             clear_display(device, strip).await?;
         }
         _ => {}
@@ -333,19 +381,156 @@ pub async fn handle_set_image(
     Ok(())
 }
 
+/// How long to wait for OpenDeck to save the new profile after clearing the display.
+const PROFILE_SAVE_TIMEOUT: Duration = Duration::from_millis(250);
+
 /// One continuous strip canvas per connection, with a quarter for each dial.
 pub struct StripCanvas {
     auto_crop: bool,
-    pixels: Mutex<RgbImage>,
+    backgrounds: Backgrounds,
+    /// Only set if the background depends on the profile.
+    profile_file: Option<ProfileFile>,
+    state: Mutex<StripState>,
+}
+
+struct StripState {
+    profile: Option<String>,
+    background: Option<Arc<Background>>,
+    /// What the strip looks like without dial images.
+    empty: RgbImage,
+    pixels: RgbImage,
+    /// Fitted dial images and their position in the tile, to redraw them on
+    /// another background.
+    dials: [Option<(RgbImage, u32, u32)>; ENCODER_COUNT],
+}
+
+impl StripState {
+    fn new(background: Option<Arc<Background>>) -> Self {
+        let empty = empty_strip(background.as_deref());
+        Self {
+            profile: None,
+            background,
+            pixels: empty.clone(),
+            empty,
+            dials: Default::default(),
+        }
+    }
+
+    fn draw_dial(&mut self, dial: usize) {
+        let (strip_width, height) = STRIP_SIZE;
+        let width = strip_width / ENCODER_COUNT;
+        let left = (dial * width) as u32;
+        let mut tile = self
+            .empty
+            .view(left, 0, width as u32, height as u32)
+            .to_image();
+        if let Some((image, x, y)) = &self.dials[dial] {
+            match &self.background {
+                Some(background) if background.see_through => {
+                    background::overlay_see_through(&mut tile, image, *x, *y);
+                }
+                _ => image::imageops::replace(&mut tile, image, i64::from(*x), i64::from(*y)),
+            }
+        }
+        image::imageops::replace(&mut self.pixels, &tile, i64::from(left), 0);
+    }
+}
+
+fn empty_strip(background: Option<&Background>) -> RgbImage {
+    let (width, height) = STRIP_SIZE;
+    match background {
+        Some(background) => background.strip(),
+        None => RgbImage::new(width as u32, height as u32),
+    }
 }
 
 impl StripCanvas {
-    fn new(auto_crop: bool) -> Self {
-        let (width, height) = STRIP_SIZE;
+    fn new(auto_crop: bool, backgrounds: Backgrounds, profile_file: Option<ProfileFile>) -> Self {
+        let state = StripState::new(backgrounds.get(None));
         Self {
             auto_crop,
-            pixels: Mutex::new(RgbImage::new(width as u32, height as u32)),
+            backgrounds,
+            profile_file,
+            state: Mutex::new(state),
         }
+    }
+
+    pub fn depends_on_profile(&self) -> bool {
+        self.profile_file.is_some()
+    }
+
+    fn see_through(&self) -> bool {
+        let state = self.state.lock().unwrap();
+        state.background.as_ref().is_some_and(|b| b.see_through)
+    }
+
+    /// Everything on the background layer: the whole panel with a background,
+    /// otherwise just the strip.
+    fn frame(&self) -> DynamicImage {
+        let state = self.state.lock().unwrap();
+        match &state.background {
+            Some(background) => background.with_strip(&state.pixels),
+            None => DynamicImage::ImageRgb8(state.pixels.clone()),
+        }
+    }
+
+    fn clear(&self) {
+        let state = &mut *self.state.lock().unwrap();
+        state.dials = Default::default();
+        state.pixels.clone_from(&state.empty);
+    }
+
+    /// Selects the background of `profile`. Returns whether the profile changed,
+    /// and whether the background did.
+    fn set_profile(&self, profile: String) -> (bool, bool) {
+        let state = &mut *self.state.lock().unwrap();
+        if state.profile.as_ref() == Some(&profile) {
+            return (false, false);
+        }
+        let background = self.backgrounds.get(Some(&profile));
+        state.profile = Some(profile);
+        let same = match (&state.background, &background) {
+            (Some(old), Some(new)) => Arc::ptr_eq(old, new),
+            (old, new) => old.is_none() && new.is_none(),
+        };
+        if !same {
+            state.empty = empty_strip(background.as_deref());
+            state.background = background;
+            for dial in 0..ENCODER_COUNT {
+                state.draw_dial(dial);
+            }
+        }
+        (true, !same)
+    }
+
+    async fn read_profile(&self) -> (bool, bool) {
+        let Some(file) = &self.profile_file else {
+            return (false, false);
+        };
+        match file.read().await {
+            Some(profile) => self.set_profile(profile),
+            None => (false, false),
+        }
+    }
+
+    /// Follows the active profile. Returns whether the background changed.
+    pub async fn refresh_profile(&self) -> bool {
+        self.read_profile().await.1
+    }
+
+    /// OpenDeck clears the display just before it saves the new profile. Waiting
+    /// for that avoids showing the old background in between.
+    async fn wait_for_profile_switch(&self) {
+        if !self.depends_on_profile() {
+            return;
+        }
+        let switched = async {
+            while !self.read_profile().await.0 {
+                sleep(Duration::from_millis(10)).await;
+            }
+        };
+        // `profile_task` catches a later save.
+        let _ = timeout(PROFILE_SAVE_TIMEOUT, switched).await;
     }
 
     fn update(&self, dial: u8, image: Option<DynamicImage>) -> Result<DynamicImage, MirajazzError> {
@@ -356,21 +541,20 @@ impl StripCanvas {
         }
 
         let (strip_width, height) = STRIP_SIZE;
-        let width = strip_width / ENCODER_COUNT;
-        let tile = match image {
-            Some(image) => {
-                let image = if self.auto_crop {
-                    crop_padding(image)
-                } else {
-                    image
-                };
-                fit_into(image, (width, height), FilterType::CatmullRom).into_rgb8()
-            }
-            None => RgbImage::new(width as u32, height as u32),
-        };
-        let mut pixels = self.pixels.lock().unwrap();
-        image::imageops::replace(&mut *pixels, &tile, (dial * width) as i64, 0);
-        Ok(DynamicImage::ImageRgb8(pixels.clone()))
+        let image = image.map(|image| {
+            let image = if self.auto_crop {
+                crop_padding(image)
+            } else {
+                image
+            };
+            let size = (strip_width / ENCODER_COUNT, height);
+            let (image, x, y) = scale_to_fit(image, size, FilterType::CatmullRom);
+            (image.into_rgb8(), x, y)
+        });
+        let state = &mut *self.state.lock().unwrap();
+        state.dials[dial] = image;
+        state.draw_dial(dial);
+        Ok(DynamicImage::ImageRgb8(state.pixels.clone()))
     }
 
     async fn set_dial(
@@ -380,24 +564,35 @@ impl StripCanvas {
         image: Option<DynamicImage>,
     ) -> Result<(), MirajazzError> {
         let image = self.update(dial, image)?;
-        send_strip_bgpic(device, image).await
+        send_bgpic(device, image).await
     }
 }
 
+/// Draws the background again after sleep, in case the deck lost it, or for
+/// another profile. Key images are on a layer above it and stay as they are.
+pub async fn restore_background(device: &Device, strip: &StripCanvas) -> Result<(), MirajazzError> {
+    if strip.state.lock().unwrap().background.is_none() {
+        return Ok(());
+    }
+    send_bgpic(device, strip.frame()).await
+}
+
 async fn clear_display(device: &Device, strip: Option<&StripCanvas>) -> Result<(), MirajazzError> {
-    let background = strip.map(|strip| {
-        let mut pixels = strip.pixels.lock().unwrap();
-        pixels.fill(0);
-        DynamicImage::ImageRgb8(pixels.clone())
+    let frame = strip.map(|strip| {
+        strip.clear();
+        strip.frame()
     });
     device.clear_all_button_images().await?;
-    if let Some(background) = background {
-        return send_strip_bgpic(device, background).await;
+    if let Some(frame) = frame {
+        return send_bgpic(device, frame).await;
     }
     device.flush().await
 }
 
-async fn send_strip_bgpic(device: &Device, image: DynamicImage) -> Result<(), MirajazzError> {
+/// Draws on the background layer, below the key images. The panel is mounted
+/// upside down, so its origin is the bottom right corner: an 800x130 image
+/// covers the touch strip and an 800x480 image everything.
+async fn send_bgpic(device: &Device, image: DynamicImage) -> Result<(), MirajazzError> {
     let (width, height) = (image.width() as usize, image.height() as usize);
     let jpeg = convert_image_with_format(image_format((width, height)), image).await?;
     let len = u32::try_from(jpeg.len()).map_err(|_| MirajazzError::BadData)?;
@@ -484,28 +679,34 @@ fn matching_padding(length: u32, line_length: u32, level: impl Fn(u32, u32) -> u
     }
 }
 
+/// Scales `image` to fit inside `size` preserving aspect ratio. Also returns
+/// the position that centres it.
+fn scale_to_fit(
+    image: DynamicImage,
+    size: (usize, usize),
+    filter: FilterType,
+) -> (DynamicImage, u32, u32) {
+    let (ws, hs) = (size.0 as u32, size.1 as u32);
+    let (w, h) = image.dimensions();
+    if w == ws && h == hs {
+        return (image, 0, 0);
+    }
+    let scale = (ws as f32 / w as f32).min(hs as f32 / h as f32);
+    let nw = ((w as f32 * scale).round() as u32).clamp(1, ws);
+    let nh = ((h as f32 * scale).round() as u32).clamp(1, hs);
+    let image = image.resize_exact(nw, nh, filter);
+    (image, (ws - nw) / 2, (hs - nh) / 2)
+}
+
 /// Fit `image` inside `size` preserving aspect ratio, with black padding.
 /// `set_button_image` stretches into the panel format, which distorts images
 /// whose aspect differs (e.g. OpenDeck's 200x100 dial image on the 176x112
 /// touch strip); pre-fitting here keeps shapes intact at the cost of small
 /// letterbox bars.
 fn fit_into(image: DynamicImage, size: (usize, usize), filter: FilterType) -> DynamicImage {
-    let (ws, hs) = (size.0 as u32, size.1 as u32);
-    let (w, h) = image.dimensions();
-    if w == ws && h == hs {
-        return image;
-    }
-    let scale = (ws as f32 / w as f32).min(hs as f32 / h as f32);
-    let nw = ((w as f32 * scale).round() as u32).clamp(1, ws);
-    let nh = ((h as f32 * scale).round() as u32).clamp(1, hs);
-    let fitted = image.resize_exact(nw, nh, filter).into_rgb8();
-    let mut canvas = RgbImage::new(ws, hs);
-    image::imageops::replace(
-        &mut canvas,
-        &fitted,
-        i64::from((ws - nw) / 2),
-        i64::from((hs - nh) / 2),
-    );
+    let (fitted, x, y) = scale_to_fit(image, size, filter);
+    let mut canvas = RgbImage::new(size.0 as u32, size.1 as u32);
+    image::imageops::replace(&mut canvas, &fitted.into_rgb8(), i64::from(x), i64::from(y));
     DynamicImage::ImageRgb8(canvas)
 }
 
@@ -513,6 +714,13 @@ fn fit_into(image: DynamicImage, size: (usize, usize), filter: FilterType) -> Dy
 mod tests {
     use super::*;
     use image::Rgb;
+    use std::collections::HashMap;
+
+    fn canvas(auto_crop: bool, background: Option<Background>) -> StripCanvas {
+        let see_through = background.as_ref().is_some_and(|b| b.see_through);
+        let backgrounds = Backgrounds::new(background, HashMap::new(), see_through);
+        StripCanvas::new(auto_crop, backgrounds, None)
+    }
 
     #[test]
     fn full_strip_preserves_the_whole_dial_image() {
@@ -526,7 +734,7 @@ mod tests {
             }
         });
         let (height, top) = (130, 15);
-        let strip = StripCanvas::new(true);
+        let strip = canvas(true, None);
         let frame = strip
             .update(1, Some(DynamicImage::ImageRgb8(image.clone())))
             .unwrap()
@@ -555,7 +763,7 @@ mod tests {
             .unwrap();
         let image = load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg).unwrap();
 
-        let strip = StripCanvas::new(true);
+        let strip = canvas(true, None);
         let frame = strip.update(0, Some(image)).unwrap().into_rgb8();
 
         // A side-only crop leaves the icon about 92 rows tall. Check near both edges.
@@ -565,7 +773,7 @@ mod tests {
 
     #[test]
     fn auto_crop_preserves_progress_bar_lengths() {
-        let strip = StripCanvas::new(true);
+        let strip = canvas(true, None);
         for bar_width in [20, 80] {
             let bar = Rgb([200, 100, 50]);
             let image = RgbImage::from_fn(200, 100, |x, y| {
@@ -593,11 +801,140 @@ mod tests {
                 Rgb([0, 0, 0])
             }
         });
-        let strip = StripCanvas::new(false);
+        let strip = canvas(false, None);
         let frame = strip
             .update(0, Some(DynamicImage::ImageRgb8(image.clone())))
             .unwrap()
             .into_rgb8();
         assert_eq!(frame.view(0, 15, 200, 100).to_image(), image);
+    }
+
+    /// Green above the touch strip, blue behind it.
+    fn background(see_through: bool) -> Option<Background> {
+        let image = RgbImage::from_fn(800, 480, |_, y| if y < 350 { ABOVE } else { BEHIND });
+        Some(Background::new(DynamicImage::ImageRgb8(image), see_through))
+    }
+
+    const ABOVE: Rgb<u8> = Rgb([0, 200, 0]);
+    const BEHIND: Rgb<u8> = Rgb([0, 0, 200]);
+
+    /// A dial image with a red square in the middle.
+    fn dial_image() -> DynamicImage {
+        DynamicImage::ImageRgb8(RgbImage::from_fn(200, 100, |x, y| {
+            if (75..125).contains(&x) && (25..75).contains(&y) {
+                Rgb([200, 0, 0])
+            } else {
+                Rgb([0, 0, 0])
+            }
+        }))
+    }
+
+    #[test]
+    fn background_shows_around_dial_images_and_on_empty_dials() {
+        for (see_through, around_square) in [(false, Rgb([0, 0, 0])), (true, BEHIND)] {
+            let strip = canvas(false, background(see_through));
+            let frame = strip.update(1, Some(dial_image())).unwrap().into_rgb8();
+            assert_eq!(frame.dimensions(), (800, 130));
+            assert_eq!(frame.get_pixel(300, 65), &Rgb([200, 0, 0]));
+            assert_eq!(frame.get_pixel(210, 65), &around_square);
+            // Above the 200x100 image, and on the dials next to it.
+            for (x, y) in [(300, 5), (199, 65), (400, 65)] {
+                assert_eq!(frame.get_pixel(x, y), &BEHIND);
+            }
+
+            let frame = strip.update(1, None).unwrap().into_rgb8();
+            assert!(frame.pixels().all(|pixel| pixel == &BEHIND));
+        }
+    }
+
+    #[test]
+    fn full_frame_keeps_dial_images_until_cleared() {
+        let strip = canvas(false, background(true));
+        strip.update(0, Some(dial_image())).unwrap();
+        // Sent after waking up, when OpenDeck doesn't send the images again.
+        let frame = strip.frame().into_rgb8();
+        assert_eq!(frame.dimensions(), (800, 480));
+        assert_eq!(frame.get_pixel(100, 349), &ABOVE);
+        assert_eq!(frame.get_pixel(100, 350), &BEHIND);
+        assert_eq!(frame.get_pixel(100, 415), &Rgb([200, 0, 0]));
+
+        // OpenDeck clears the display when switching profiles.
+        strip.clear();
+        assert_eq!(strip.frame().into_rgb8().get_pixel(100, 415), &BEHIND);
+    }
+
+    #[test]
+    fn without_a_background_only_the_black_strip_is_sent() {
+        let strip = canvas(false, None);
+        strip.update(0, Some(dial_image())).unwrap();
+        strip.clear();
+        let frame = strip.frame().into_rgb8();
+        assert_eq!(frame.dimensions(), (800, 130));
+        assert!(frame.pixels().all(|pixel| pixel == &Rgb([0, 0, 0])));
+    }
+
+    fn plain(color: Rgb<u8>) -> Background {
+        let image = RgbImage::from_pixel(800, 480, color);
+        Background::new(DynamicImage::ImageRgb8(image), true)
+    }
+
+    #[test]
+    fn profile_switch_redraws_dial_images_on_the_new_background() {
+        let profiles = HashMap::from([("Second".to_owned(), plain(ABOVE))]);
+        let backgrounds = Backgrounds::new(Some(plain(BEHIND)), profiles, true);
+        let strip = StripCanvas::new(false, backgrounds, None);
+        strip.update(0, Some(dial_image())).unwrap();
+
+        // The first profile uses the default, which is already shown.
+        for (profile, result, color) in [
+            ("Default", (true, false), BEHIND),
+            ("Second", (true, true), ABOVE),
+            ("Second", (false, false), ABOVE),
+            ("Third", (true, true), BEHIND),
+        ] {
+            assert_eq!(strip.set_profile(profile.to_owned()), result);
+            let frame = strip.frame().into_rgb8();
+            for (x, y) in [(400, 100), (10, 415), (700, 415)] {
+                assert_eq!(frame.get_pixel(x, y), &color, "{profile}");
+            }
+            assert_eq!(frame.get_pixel(100, 415), &Rgb([200, 0, 0]));
+        }
+    }
+
+    #[test]
+    fn profiles_without_an_image_are_black_if_there_is_no_default() {
+        let profiles = HashMap::from([("Second".to_owned(), plain(ABOVE))]);
+        let strip = StripCanvas::new(false, Backgrounds::new(None, profiles, true), None);
+        strip.set_profile("Second".to_owned());
+        assert_eq!(strip.set_profile("Default".to_owned()), (true, true));
+        let frame = strip.frame().into_rgb8();
+        // The whole panel, to cover the other profile's image.
+        assert_eq!(frame.dimensions(), (800, 480));
+        assert!(frame.pixels().all(|pixel| pixel == &Rgb([0, 0, 0])));
+    }
+
+    #[tokio::test]
+    async fn clearing_waits_for_the_new_profile() {
+        let folder = std::env::temp_dir().join(format!("n4pro-switch-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("vp-1.json");
+        std::fs::write(&path, r#"{"selected_profile":"Default"}"#).unwrap();
+
+        let profiles = HashMap::from([("Second".to_owned(), plain(ABOVE))]);
+        let backgrounds = Backgrounds::new(Some(plain(BEHIND)), profiles, true);
+        let file = ProfileFile::in_folder(&folder, "vp-1");
+        let strip = StripCanvas::new(false, backgrounds, Some(file));
+        assert!(!strip.refresh_profile().await);
+
+        // Nothing switched, so this gives up.
+        strip.wait_for_profile_switch().await;
+        assert_eq!(strip.frame().into_rgb8().get_pixel(0, 0), &BEHIND);
+
+        tokio::join!(strip.wait_for_profile_switch(), async {
+            sleep(Duration::from_millis(30)).await;
+            std::fs::write(&path, r#"{"selected_profile":"Second"}"#).unwrap();
+        });
+        assert_eq!(strip.frame().into_rgb8().get_pixel(0, 0), &ABOVE);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

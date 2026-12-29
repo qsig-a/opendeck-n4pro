@@ -6,7 +6,7 @@ use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    device::{StripCanvas, handle_set_image},
+    device::{StripCanvas, handle_set_image, restore_background},
     mappings::{VSD_N4_PRO_PID, VSDINSIDE_VID},
 };
 
@@ -106,14 +106,41 @@ impl ManagedDevice {
         .await
     }
 
+    pub fn depends_on_profile(&self) -> bool {
+        self.strip
+            .as_ref()
+            .is_some_and(StripCanvas::depends_on_profile)
+    }
+
+    /// Shows the background of the active profile if it changed.
+    pub async fn refresh_profile(&self) -> Result<(), MirajazzError> {
+        let Some(strip) = &self.strip else {
+            return Ok(());
+        };
+        self.with_awake_device(async |device| {
+            if strip.refresh_profile().await {
+                restore_background(device, strip).await?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn set_brightness(&self, brightness: u8) -> Result<(), MirajazzError> {
         // LIG 0 leaves these panels lit. HAN sleeps them; nonzero LIG wakes them.
         if brightness == 0 {
             self.set_power(PowerState::Sleeping, async |device| device.sleep().await)
                 .await
         } else {
+            let was_sleeping = *self.power.lock().await == PowerState::Sleeping;
             self.set_power(PowerState::Awake, async |device| {
-                device.set_brightness(brightness).await
+                device.set_brightness(brightness).await?;
+                if was_sleeping && let Some(strip) = &self.strip {
+                    // The profile can change while the deck sleeps.
+                    strip.refresh_profile().await;
+                    restore_background(device, strip).await?;
+                }
+                Ok(())
             })
             .await
         }

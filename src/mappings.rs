@@ -23,6 +23,8 @@ pub const VSD_N4_PRO_PID: u16 = 0x1023;
 
 pub const QUERIES: &[DeviceQuery] = &[DeviceQuery::new(65440, 1, VSDINSIDE_VID, VSD_N4_PRO_PID)];
 
+/// The screen behind the keys and the touch strip.
+pub const PANEL_SIZE: (usize, usize) = (800, 480);
 /// Frame size the vendor app uses for the continuous touch strip.
 pub const STRIP_SIZE: (usize, usize) = (800, 130);
 

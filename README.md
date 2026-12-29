@@ -16,6 +16,7 @@ which supports many more decks. Use that plugin if you have a different one.
 | 10 LCD keys | Images, press and release |
 | 4 knobs | Turn and press. The deck doesn't report when a knob is released, so holding one isn't possible |
 | Knob LEDs | Color and brightness |
+| Background | A fixed image behind the keys and touch strip, optionally a different one per profile |
 | Touch strip | One continuous image, taps with position, and swipes as an extra knob |
 | Vibration | On or off |
 | Sleep, wake and replugging | Yes |
@@ -98,6 +99,12 @@ vibration = false
 # Crop dark padding around knob images on the strip.
 auto_crop = false
 
+# Image behind the keys and touch strip.
+# background = "background.png"
+
+# Let the background show through black areas of key and knob images.
+background_see_through = false
+
 # Force the continuous strip on or off. Normally chosen by firmware version.
 # bgpic = true
 
@@ -107,10 +114,42 @@ brightness = 100 # 0-100
 [leds.mode.Static]
 # One RGB color per knob. Missing entries repeat the last one.
 colors = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]]
+
+# Backgrounds for specific OpenDeck profiles.
+# [profile_backgrounds]
+# Default = "background.png"
+# "My games" = "~/Pictures/games.png"
 ```
 
 An optional `leds.toml` in the same folder overrides the `[leds]` section. It uses
 the same settings without the `leds` prefix.
+
+### Background image
+
+Set `background` to a PNG, JPEG or BMP file. It is scaled and cropped to fill the
+800x480 screen, so an image of that size or shape fits exactly. The path can be
+absolute, start with `~/`, or be relative to the folder with `config.toml`. On
+Windows, put the path in single quotes: `'C:\Pictures\deck.png'`.
+
+The background shows on empty keys, around the key images and behind the touch strip.
+OpenDeck sends key and knob images without transparency, so by default they cover it
+with black. With `background_see_through = true`, black and nearly black pixels let
+the background through. This also applies to dark parts of the icons themselves.
+
+If an image is missing or can't be read, the plugin logs a warning and leaves it out:
+a profile falls back to `background`, and without that the background is black. The background needs the continuous strip, so it doesn't work with
+`bgpic = false`. On Windows, where the firmware version can't be detected, set
+`bgpic = true`.
+
+To use a different image in some profiles, list them under `[profile_backgrounds]` with
+the profile names from OpenDeck. Put names with spaces or other special characters in
+quotes. Other profiles use `background`, or stay black without it. Like any TOML
+section, this one goes below the settings that aren't in a section. If you rename a
+profile, change its name here too.
+
+OpenDeck doesn't tell plugins which profile is active, so the plugin reads it from
+OpenDeck's own files. If a future version of OpenDeck changes those, every profile
+uses `background`.
 
 ### Knob LED actions
 

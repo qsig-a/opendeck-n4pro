@@ -1,4 +1,5 @@
 use serde::Deserialize;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -26,6 +27,12 @@ pub struct Config {
     pub auto_crop: bool,
     /// What a tap on the touch strip does.
     pub strip_taps: StripTaps,
+    /// Image shown behind the keys and the touch strip.
+    pub background: Option<PathBuf>,
+    /// Images that replace `background` in the OpenDeck profiles with these names.
+    pub profile_backgrounds: BTreeMap<String, PathBuf>,
+    /// Show the background through near-black pixels of key and dial images.
+    pub background_see_through: bool,
     pub leds: LedConfig,
 }
 
@@ -56,5 +63,39 @@ pub(crate) fn read_toml<T: for<'de> Deserialize<'de>>(path: PathBuf) -> Option<T
 }
 
 pub(crate) fn config_path(name: &str) -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join("opendeck-n4pro").join(name))
+    Some(config_dir()?.join(name))
+}
+
+pub(crate) fn config_dir() -> Option<PathBuf> {
+    Some(dirs::config_dir()?.join("opendeck-n4pro"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn background_settings_are_optional() {
+        let config: Config = toml::from_str("").unwrap();
+        assert_eq!(config.background, None);
+        assert!(!config.background_see_through);
+        assert!(config.profile_backgrounds.is_empty());
+
+        let config: Config =
+            toml::from_str("background = \"~/deck.png\"\nbackground_see_through = true").unwrap();
+        assert_eq!(config.background, Some(PathBuf::from("~/deck.png")));
+        assert!(config.background_see_through);
+
+        let config: Config =
+            toml::from_str("[profile_backgrounds]\nSecond = \"a.png\"\n\"My games\" = \"b.png\"")
+                .unwrap();
+        assert_eq!(config.background, None);
+        assert_eq!(
+            config.profile_backgrounds,
+            BTreeMap::from([
+                ("Second".to_owned(), PathBuf::from("a.png")),
+                ("My games".to_owned(), PathBuf::from("b.png")),
+            ])
+        );
+    }
 }
