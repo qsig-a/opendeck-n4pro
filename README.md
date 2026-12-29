@@ -117,8 +117,9 @@ the same settings without the `leds` prefix.
 - **Knob LED Color** sets the color of all knob LEDs when you press the key.
 - **Knob LED Brightness** dims the LEDs as you turn the knob. Press the knob or tap the strip above it to turn them off and on.
 
-Changes are saved to `led_state.toml` next to `config.toml` and take priority over
-it. Delete that file and restart OpenDeck to return to your configuration.
+Changes, including turning the LEDs off, are saved to `led_state.toml` next to
+`config.toml` and take priority over it. Delete that file and restart OpenDeck to
+return to your configuration.
 
 ## Building
 

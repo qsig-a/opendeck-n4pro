@@ -21,7 +21,8 @@ struct LedState {
     // Remember the dial position even when several positions map to one raw level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     lightness: Option<u8>,
-    #[serde(skip)]
+    // Missing in files saved by 0.1.2 and older.
+    #[serde(default)]
     muted: bool,
 }
 
@@ -195,6 +196,39 @@ mod tests {
         assert_eq!(state.lightness(), 50);
         assert_eq!(state.brightness, 18);
         assert_eq!(state.colors, colors);
+    }
+
+    #[test]
+    fn mute_survives_saving_and_loading() {
+        let mut state = LedState::from_config(&LedConfig {
+            brightness: 60,
+            ..LedConfig::default()
+        });
+        state.adjust_lightness(-2);
+        let brightness = state.brightness;
+        for muted in [true, false] {
+            state.toggle_mute();
+            let saved = toml::to_string(&state).unwrap();
+            state = toml::from_str(&saved).unwrap();
+            assert_eq!(state.muted, muted);
+            assert_eq!(state.brightness, brightness);
+            assert_eq!(state.lightness(), 80);
+        }
+    }
+
+    #[test]
+    fn loads_state_saved_without_mute() {
+        // Without a dial position, it is derived from the raw brightness.
+        for (lightness, expected) in [("", 49), ("lightness = 50\n", 50)] {
+            let saved = format!(
+                "brightness = 18\ncolors = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [0, 0, 0]]\n{lightness}"
+            );
+            let state: LedState = toml::from_str(&saved).unwrap();
+            assert!(!state.muted);
+            assert_eq!(state.brightness, 18);
+            assert_eq!(state.lightness(), expected);
+            assert_eq!(state.colors[1], [4, 5, 6]);
+        }
     }
 
     #[test]
