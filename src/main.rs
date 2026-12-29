@@ -20,6 +20,7 @@ use watcher::watcher_task;
 use tokio::signal::unix::{SignalKind, signal};
 
 mod actions;
+mod background;
 mod config;
 mod device;
 mod inputs;
@@ -27,6 +28,7 @@ mod led_config;
 mod led_control;
 mod managed_device;
 mod mappings;
+mod profile;
 mod touch;
 mod watcher;
 
