@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [unreleased]
 
+## [0.2.0] - 2026-12-29
+
 - Show a fixed image behind the keys and touch strip. Set `background` in `config.toml`.
 - Use a different background in each OpenDeck profile with `[profile_backgrounds]`.
 - Let the background show through black areas of key and knob images with `background_see_through = true`.
