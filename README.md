@@ -29,7 +29,7 @@ builds haven't been tested on a deck.
 Requires OpenDeck 2.5.0 or newer. The LED brightness gauge needs 2.14 or newer.
 
 1. **Remove the opendeck-akp05 plugin if you have it.** Both plugins would control the deck at the same time.
-2. Download `opendeck-n4pro.plugin.zip` from the [latest release](https://github.com/qsig-a/opendeck-n4pro/releases/latest), or [build it yourself](#building).
+2. Download `opendeck-n4pro-<version>.plugin.zip` from the [latest release](https://github.com/qsig-a/opendeck-n4pro/releases/latest) (the same file works on Linux, macOS and Windows), or [build it yourself](#building).
 3. In OpenDeck, choose **Plugins → Install from file** and select the ZIP.
 4. On Linux, copy the [udev rules](./40-opendeck-n4pro.rules) to `/etc/udev/rules.d/`, run `sudo udevadm control --reload-rules`, and replug the deck.
 
