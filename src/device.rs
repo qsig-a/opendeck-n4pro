@@ -8,11 +8,8 @@ use image::{
     DynamicImage, GenericImageView, RgbImage, imageops::FilterType, load_from_memory_with_format,
 };
 use mirajazz::{
-    device::Device,
-    error::MirajazzError,
-    images::convert_image_with_format,
+    device::Device, error::MirajazzError, images::convert_image_with_format,
     state::DeviceStateUpdate,
-    types::{ImageFormat, ImageMirroring, ImageMode, ImageRotation},
 };
 use openaction::{device_plugin, global_events::SetImageEvent};
 use tokio::time::{interval, timeout};
@@ -22,19 +19,11 @@ use crate::{
     DEVICES, config, inputs, led_control,
     managed_device::ManagedDevice,
     mappings::{
-        COL_COUNT, CandidateDevice, DEVICE_TYPE, ENCODER_COUNT, FullStrip, KEY_COUNT, Kind,
-        ROW_COUNT,
+        COL_COUNT, CandidateDevice, DEVICE_NAME, DEVICE_TYPE, ENCODER_COUNT, KEY_COUNT,
+        KEY_IMAGE_SIZE, PROTOCOL_VERSION, ROW_COUNT, STRIP_SIZE, TOUCH_IMAGE_SIZE, image_format,
+        uses_full_strip,
     },
 };
-
-fn full_strip_format(size: (usize, usize)) -> ImageFormat {
-    ImageFormat {
-        mode: ImageMode::JPEG,
-        size,
-        rotation: ImageRotation::Rot180,
-        mirror: ImageMirroring::None,
-    }
-}
 
 /// Initializes a device and listens for events
 pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
@@ -44,11 +33,11 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
         let device = connect(&candidate).await?;
         let cfg = config::load();
         let firmware = device.firmware_version.as_deref();
-        let full_strip = candidate.kind.full_strip(firmware, cfg.bgpic);
+        let full_strip = uses_full_strip(firmware, cfg.bgpic);
 
-        if let Some(full_strip) = full_strip {
+        if full_strip {
             log::info!(
-                "Using full-width touch strip via {full_strip:?} on {:04x}:{:04x}, firmware {}",
+                "Using full-width touch strip on {:04x}:{:04x}, firmware {}",
                 device.vid,
                 device.pid,
                 firmware
@@ -57,7 +46,7 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
             );
         }
 
-        let strip = full_strip.map(|mode| StripCanvas::new(mode, cfg.auto_crop));
+        let strip = full_strip.then(|| StripCanvas::new(cfg.auto_crop));
         device.set_brightness(50).await?;
         clear_display(&device, strip.as_ref()).await?;
 
@@ -83,12 +72,12 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
         _ = async {
             // Publish before applying the LED state and before OpenDeck can send images.
             DEVICES.write().await.insert(candidate.id.clone(), device.clone());
-            if let Err(err) = apply_config(&candidate, &device, &cfg).await {
+            if let Err(err) = apply_config(&device, &cfg).await {
                 log::error!("Device {} initialization failed: {err}", candidate.id);
                 return;
             }
             if let Err(err) = device_plugin::register_device(
-                candidate.id.clone(), candidate.kind.human_name(),
+                candidate.id.clone(), DEVICE_NAME.to_owned(),
                 ROW_COUNT as u8, COL_COUNT as u8, ENCODER_COUNT as u8, DEVICE_TYPE,
             ).await {
                 log::error!("Device {} registration failed: {err}", candidate.id);
@@ -114,44 +103,24 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
     log::info!("Device task finished for {:?}", candidate);
 }
 
-async fn apply_config(
-    candidate: &CandidateDevice,
-    device: &ManagedDevice,
-    cfg: &config::Config,
-) -> Result<(), MirajazzError> {
+async fn apply_config(device: &ManagedDevice, cfg: &config::Config) -> Result<(), MirajazzError> {
     log::info!("Applying config: {cfg:?}");
     led_control::apply_to_device(device, &cfg.leds).await?;
 
     if let Some(enabled) = cfg.vibration {
-        if candidate.kind.supports_vibration() {
-            log::info!("Setting vibration: {enabled}");
-            device
-                .with_awake_device(async |device| device.set_vibration(enabled).await)
-                .await?;
-        } else {
-            log::warn!(
-                "Ignoring vibration config: {} does not support it",
-                candidate.kind.human_name()
-            );
-        }
+        log::info!("Setting vibration: {enabled}");
+        device
+            .with_awake_device(async |device| device.set_vibration(enabled).await)
+            .await?;
     }
     Ok(())
 }
 
 pub async fn connect(candidate: &CandidateDevice) -> Result<Device, MirajazzError> {
-    let result = Device::connect(
-        &candidate.dev,
-        candidate.kind.protocol_version(),
-        KEY_COUNT,
-        ENCODER_COUNT,
-    )
-    .await;
+    let result = Device::connect(&candidate.dev, PROTOCOL_VERSION, KEY_COUNT, ENCODER_COUNT).await;
 
     match result {
-        Ok(device) => {
-            Ok(device
-                .with_supports_both_encoder_states(candidate.kind.supports_both_encoder_states()))
-        }
+        Ok(device) => Ok(device.with_supports_both_encoder_states(false)),
         Err(e) => {
             log::error!("Error while connecting to device: {e}");
 
@@ -272,7 +241,6 @@ pub async fn handle_set_image(
     strip: Option<&StripCanvas>,
 ) -> Result<(), MirajazzError> {
     let is_encoder = evt.controller.as_deref() == Some("Encoder");
-    let kind = Kind::from_vid_pid(device.vid, device.pid).unwrap();
     let encoder_strip = strip.filter(|_| is_encoder);
     match (evt.position, evt.image) {
         (Some(position), Some(image)) => {
@@ -297,11 +265,11 @@ pub async fn handle_set_image(
                 return strip.set_dial(device, dial, Some(image)).await;
             }
 
-            let format = if is_encoder {
-                kind.touch_image_format()
+            let format = image_format(if is_encoder {
+                TOUCH_IMAGE_SIZE
             } else {
-                kind.image_format()
-            };
+                KEY_IMAGE_SIZE
+            });
             // The panel conversion stretches into `format.size`, which distorts
             // dial images (OpenDeck renders 200x100, the N4 strip is 176x112):
             // pre-fit encoder images preserving aspect ratio, so that stretch
@@ -334,16 +302,14 @@ pub async fn handle_set_image(
 
 /// One continuous strip canvas per connection, with a quarter for each dial.
 pub struct StripCanvas {
-    mode: FullStrip,
     auto_crop: bool,
     pixels: Mutex<RgbImage>,
 }
 
 impl StripCanvas {
-    fn new(mode: FullStrip, auto_crop: bool) -> Self {
-        let (width, height) = mode.size();
+    fn new(auto_crop: bool) -> Self {
+        let (width, height) = STRIP_SIZE;
         Self {
-            mode,
             auto_crop,
             pixels: Mutex::new(RgbImage::new(width as u32, height as u32)),
         }
@@ -356,7 +322,7 @@ impl StripCanvas {
             return Err(MirajazzError::BadData);
         }
 
-        let (strip_width, height) = self.mode.size();
+        let (strip_width, height) = STRIP_SIZE;
         let width = strip_width / ENCODER_COUNT;
         let tile = match image {
             Some(image) => {
@@ -381,26 +347,15 @@ impl StripCanvas {
         image: Option<DynamicImage>,
     ) -> Result<(), MirajazzError> {
         let image = self.update(dial, image)?;
-        match self.mode {
-            FullStrip::ImageSlot(index) => {
-                device
-                    .set_button_image(index, full_strip_format(self.mode.size()), image)
-                    .await?;
-                device.flush().await
-            }
-            FullStrip::Bgpic | FullStrip::PanelBgpic => send_strip_bgpic(device, image).await,
-        }
+        send_strip_bgpic(device, image).await
     }
 }
 
 async fn clear_display(device: &Device, strip: Option<&StripCanvas>) -> Result<(), MirajazzError> {
-    let background = strip.and_then(|strip| {
+    let background = strip.map(|strip| {
         let mut pixels = strip.pixels.lock().unwrap();
         pixels.fill(0);
-        strip
-            .mode
-            .uses_bgpic()
-            .then(|| DynamicImage::ImageRgb8(pixels.clone()))
+        DynamicImage::ImageRgb8(pixels.clone())
     });
     device.clear_all_button_images().await?;
     if let Some(background) = background {
@@ -411,7 +366,7 @@ async fn clear_display(device: &Device, strip: Option<&StripCanvas>) -> Result<(
 
 async fn send_strip_bgpic(device: &Device, image: DynamicImage) -> Result<(), MirajazzError> {
     let (width, height) = (image.width() as usize, image.height() as usize);
-    let jpeg = convert_image_with_format(full_strip_format((width, height)), image).await?;
+    let jpeg = convert_image_with_format(image_format((width, height)), image).await?;
     let len = u32::try_from(jpeg.len()).map_err(|_| MirajazzError::BadData)?;
     let mut report = b"\0CRT\0\0BGPIC".to_vec();
     report.extend_from_slice(&len.to_be_bytes());
@@ -422,7 +377,7 @@ async fn send_strip_bgpic(device: &Device, image: DynamicImage) -> Result<(), Mi
     report.extend_from_slice(&[0, 0]);
     device.write_extended_data(&mut report).await?;
 
-    // All supported devices use 1024-byte HID payloads after the report ID.
+    // The device uses 1024-byte HID payloads after the report ID.
     for chunk in jpeg.chunks(1024) {
         report[1..1 + chunk.len()].copy_from_slice(chunk);
         report[1 + chunk.len()..].fill(0);
@@ -537,21 +492,17 @@ mod tests {
                 background
             }
         });
-        for (mode, height, top) in [
-            (FullStrip::ImageSlot(3), 128, 14),
-            (FullStrip::PanelBgpic, 130, 15),
-        ] {
-            let strip = StripCanvas::new(mode, true);
-            let frame = strip
-                .update(1, Some(DynamicImage::ImageRgb8(image.clone())))
-                .unwrap()
-                .into_rgb8();
+        let (height, top) = (130, 15);
+        let strip = StripCanvas::new(true);
+        let frame = strip
+            .update(1, Some(DynamicImage::ImageRgb8(image.clone())))
+            .unwrap()
+            .into_rgb8();
 
-            assert_eq!(frame.dimensions(), (800, height));
-            assert_eq!(frame.view(200, top, 200, 100).to_image(), image);
-            for (x, y) in [(200, top - 1), (399, top + 100), (199, 64), (400, 64)] {
-                assert_eq!(frame.get_pixel(x, y), &Rgb([0, 0, 0]));
-            }
+        assert_eq!(frame.dimensions(), (800, height));
+        assert_eq!(frame.view(200, top, 200, 100).to_image(), image);
+        for (x, y) in [(200, top - 1), (399, top + 100), (199, 64), (400, 64)] {
+            assert_eq!(frame.get_pixel(x, y), &Rgb([0, 0, 0]));
         }
     }
 
@@ -571,7 +522,7 @@ mod tests {
             .unwrap();
         let image = load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg).unwrap();
 
-        let strip = StripCanvas::new(FullStrip::ImageSlot(3), true);
+        let strip = StripCanvas::new(true);
         let frame = strip.update(0, Some(image)).unwrap().into_rgb8();
 
         // A side-only crop leaves the icon about 92 rows tall. Check near both edges.
@@ -581,7 +532,7 @@ mod tests {
 
     #[test]
     fn auto_crop_preserves_progress_bar_lengths() {
-        let strip = StripCanvas::new(FullStrip::PanelBgpic, true);
+        let strip = StripCanvas::new(true);
         for bar_width in [20, 80] {
             let bar = Rgb([200, 100, 50]);
             let image = RgbImage::from_fn(200, 100, |x, y| {
@@ -609,7 +560,7 @@ mod tests {
                 Rgb([0, 0, 0])
             }
         });
-        let strip = StripCanvas::new(FullStrip::PanelBgpic, false);
+        let strip = StripCanvas::new(false);
         let frame = strip
             .update(0, Some(DynamicImage::ImageRgb8(image.clone())))
             .unwrap()

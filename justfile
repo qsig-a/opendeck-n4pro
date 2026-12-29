@@ -1,15 +1,15 @@
-id := "com.github.ambiso.opendeck-akp05.sdPlugin"
+id := "com.github.qsig-a.opendeck-n4pro.sdPlugin"
 
 release: bump tag
 
 package binaries="build/binaries":
-    nix run .#package-plugin -- "{{binaries}}" build/opendeck-akp05.plugin.zip
+    nix run .#package-plugin -- "{{binaries}}" build/opendeck-n4pro.plugin.zip
 
 build-all: build-linux build-win build-mac
 
 install-local: build-linux
     mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/opendeck/plugins/{{id}}"
-    install -m755 build/binaries/opendeck-akp05-linux "${XDG_CONFIG_HOME:-$HOME/.config}/opendeck/plugins/{{id}}/opendeck-akp05-linux"
+    install -m755 build/binaries/opendeck-n4pro-linux "${XDG_CONFIG_HOME:-$HOME/.config}/opendeck/plugins/{{id}}/opendeck-n4pro-linux"
     cp manifest.json "${XDG_CONFIG_HOME:-$HOME/.config}/opendeck/plugins/{{id}}/manifest.json"
     cp -r assets "${XDG_CONFIG_HOME:-$HOME/.config}/opendeck/plugins/{{id}}/"
 
@@ -37,17 +37,17 @@ tag next=`git cliff --bumped-version`:
 build-linux:
     mkdir -p build/binaries
     nix build .#linux-static --out-link build/nix-linux
-    install -m755 build/nix-linux/bin/opendeck-akp05 build/binaries/opendeck-akp05-linux
+    install -m755 build/nix-linux/bin/opendeck-n4pro build/binaries/opendeck-n4pro-linux
 
 build-mac:
     mkdir -p build/binaries
     nix build .#macos-universal --out-link build/nix-macos
-    install -m755 build/nix-macos/bin/opendeck-akp05 build/binaries/opendeck-akp05-mac
+    install -m755 build/nix-macos/bin/opendeck-n4pro build/binaries/opendeck-n4pro-mac
 
 build-win:
     mkdir -p build/binaries
     nix build .#windows --out-link build/nix-windows
-    install -m755 build/nix-windows/bin/opendeck-akp05.exe build/binaries/opendeck-akp05-win.exe
+    install -m755 build/nix-windows/bin/opendeck-n4pro.exe build/binaries/opendeck-n4pro-win.exe
 
 clean:
     sudo rm -rf target/

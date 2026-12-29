@@ -73,11 +73,11 @@
 
         linuxStatic = crossPackage pkgs.pkgsCross.musl64 {
           postInstall = ''
-            if ${pkgs.binutils}/bin/readelf -l "$out/bin/opendeck-akp05" | grep -q INTERP; then
+            if ${pkgs.binutils}/bin/readelf -l "$out/bin/opendeck-n4pro" | grep -q INTERP; then
               echo "Linux release binary has a dynamic interpreter" >&2
               exit 1
             fi
-            if ${pkgs.binutils}/bin/readelf -d "$out/bin/opendeck-akp05" | grep -q NEEDED; then
+            if ${pkgs.binutils}/bin/readelf -d "$out/bin/opendeck-n4pro" | grep -q NEEDED; then
               echo "Linux release binary has shared-library dependencies" >&2
               exit 1
             fi
@@ -88,7 +88,7 @@
           __CRANE_EXPORT_CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER = "${pkgs.coreutils}/bin/false";
           CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS = "-C target-feature=+crt-static -L native=${pkgs.pkgsCross.mingwW64.windows.pthreads}/lib";
           postInstall = ''
-            if ${pkgs.binutils}/bin/objdump -p "$out/bin/opendeck-akp05.exe" | grep -iE 'DLL Name:.*(libgcc|libstdc|libwinpthread)'; then
+            if ${pkgs.binutils}/bin/objdump -p "$out/bin/opendeck-n4pro.exe" | grep -iE 'DLL Name:.*(libgcc|libstdc|libwinpthread)'; then
               echo "Windows release binary depends on a MinGW runtime DLL" >&2
               exit 1
             fi
@@ -130,24 +130,24 @@
         macLipo = if pkgs.stdenv.isDarwin then "lipo" else "llvm-lipo";
         macOtool = if pkgs.stdenv.isDarwin then "otool" else "llvm-otool";
         macUniversal =
-          pkgs.runCommand "opendeck-akp05-macos-universal"
+          pkgs.runCommand "opendeck-n4pro-macos-universal"
             {
               nativeBuildInputs = [ (if pkgs.stdenv.isDarwin then pkgs.cctools else pkgs.llvmPackages.llvm) ];
             }
             ''
               mkdir -p "$out/bin"
               ${macLipo} -create \
-                ${macSlice "x86_64"}/bin/opendeck-akp05 \
-                ${macSlice "aarch64"}/bin/opendeck-akp05 \
-                -output "$out/bin/opendeck-akp05"
-              ${macLipo} "$out/bin/opendeck-akp05" -verify_arch x86_64 arm64
+                ${macSlice "x86_64"}/bin/opendeck-n4pro \
+                ${macSlice "aarch64"}/bin/opendeck-n4pro \
+                -output "$out/bin/opendeck-n4pro"
+              ${macLipo} "$out/bin/opendeck-n4pro" -verify_arch x86_64 arm64
               for arch in x86_64 arm64; do
-                if ! ${macOtool} -arch "$arch" -l "$out/bin/opendeck-akp05" | grep -E 'minos[[:space:]]+11\.3(\.0)?$' > /dev/null; then
+                if ! ${macOtool} -arch "$arch" -l "$out/bin/opendeck-n4pro" | grep -E 'minos[[:space:]]+11\.3(\.0)?$' > /dev/null; then
                   echo "macOS $arch release binary does not target macOS 11.3" >&2
                   exit 1
                 fi
               done
-              if ${macOtool} -L "$out/bin/opendeck-akp05" | grep -qE '^[[:space:]]+/nix/store/'; then
+              if ${macOtool} -L "$out/bin/opendeck-n4pro" | grep -qE '^[[:space:]]+/nix/store/'; then
                 echo "macOS release binary depends on a Nix store library" >&2
                 exit 1
               fi

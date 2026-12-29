@@ -25,9 +25,9 @@ jobs:
           nix build .#windows --out-link result-windows --print-build-logs
           nix build .#macos-universal --out-link result-macos --print-build-logs
           mkdir -p binaries
-          cp result-linux/bin/opendeck-akp05 binaries/opendeck-akp05-linux
-          cp result-windows/bin/opendeck-akp05.exe binaries/opendeck-akp05-win.exe
-          cp result-macos/bin/opendeck-akp05 binaries/opendeck-akp05-mac
+          cp result-linux/bin/opendeck-n4pro binaries/opendeck-n4pro-linux
+          cp result-windows/bin/opendeck-n4pro.exe binaries/opendeck-n4pro-win.exe
+          cp result-macos/bin/opendeck-n4pro binaries/opendeck-n4pro-mac
       - uses: actions/upload-artifact@v7
         with:
           name: binaries
@@ -47,14 +47,14 @@ jobs:
           name: binaries
           path: binaries
       - name: Package all platforms
-        run: nix run .#package-plugin -- binaries opendeck-akp05.plugin.zip
+        run: nix run .#package-plugin -- binaries opendeck-n4pro.plugin.zip
       - uses: actions/upload-artifact@v7
         with:
-          name: opendeck-akp05.plugin
-          path: opendeck-akp05.plugin.zip
+          name: opendeck-n4pro.plugin
+          path: opendeck-n4pro.plugin.zip
           if-no-files-found: error
       - name: Release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v3
         with:
-          files: opendeck-akp05.plugin.zip
+          files: opendeck-n4pro.plugin.zip

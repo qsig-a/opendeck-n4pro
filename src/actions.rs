@@ -40,7 +40,7 @@ fn parse_hex(s: &str) -> Option<[u8; 3]> {
 pub struct SetLedColor;
 #[async_trait]
 impl Action for SetLedColor {
-    const UUID: &'static str = "com.github.ambiso.opendeck-akp05.ledcolor";
+    const UUID: &'static str = "com.github.qsig-a.opendeck-n4pro.ledcolor";
     type Settings = ColorSettings;
 
     async fn key_down(&self, _i: &Instance, s: &Self::Settings) -> OpenActionResult<()> {
@@ -56,7 +56,7 @@ impl Action for SetLedColor {
 pub struct LedBrightness;
 #[async_trait]
 impl Action for LedBrightness {
-    const UUID: &'static str = "com.github.ambiso.opendeck-akp05.ledbrightness";
+    const UUID: &'static str = "com.github.qsig-a.opendeck-n4pro.ledbrightness";
     type Settings = BrightnessSettings;
 
     async fn will_appear(&self, instance: &Instance, _s: &Self::Settings) -> OpenActionResult<()> {

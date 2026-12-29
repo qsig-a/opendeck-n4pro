@@ -44,5 +44,5 @@ pub(crate) fn read_toml<T: for<'de> Deserialize<'de>>(path: PathBuf) -> Option<T
 }
 
 pub(crate) fn config_path(name: &str) -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join("opendeck-akp05").join(name))
+    Some(dirs::config_dir()?.join("opendeck-n4pro").join(name))
 }

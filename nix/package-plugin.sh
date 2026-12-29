@@ -13,19 +13,19 @@ if [[ -e "$archive" ]]; then
 fi
 
 # A release must contain every supported platform; don't silently ship partial ZIPs.
-for binary in opendeck-akp05-linux opendeck-akp05-mac opendeck-akp05-win.exe; do
+for binary in opendeck-n4pro-linux opendeck-n4pro-mac opendeck-n4pro-win.exe; do
     test -s "$binaries/$binary" || { echo "Missing binary: $binary" >&2; exit 1; }
 done
-file "$binaries/opendeck-akp05-linux" | grep -q 'ELF.*x86-64'
-file "$binaries/opendeck-akp05-mac" | grep -q 'Mach-O universal binary'
-file "$binaries/opendeck-akp05-win.exe" | grep -q 'PE32+.*x86-64'
+file "$binaries/opendeck-n4pro-linux" | grep -q 'ELF.*x86-64'
+file "$binaries/opendeck-n4pro-mac" | grep -q 'Mach-O universal binary'
+file "$binaries/opendeck-n4pro-win.exe" | grep -q 'PE32+.*x86-64'
 
 stage=$(mktemp -d)
 trap 'rm -r -- "$stage"' EXIT
 mkdir -p "$stage/$plugin_id" "$(dirname "$archive")"
 install -m644 "$manifest_path" "$stage/$plugin_id/manifest.json"
 cp -r --no-preserve=mode "$assets_path" "$stage/$plugin_id/assets"
-for binary in opendeck-akp05-linux opendeck-akp05-mac opendeck-akp05-win.exe; do
+for binary in opendeck-n4pro-linux opendeck-n4pro-mac opendeck-n4pro-win.exe; do
     install -m755 "$binaries/$binary" "$stage/$plugin_id/$binary"
 done
 cd "$stage"

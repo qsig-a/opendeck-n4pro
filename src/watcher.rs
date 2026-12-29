@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     DEVICES,
     device::device_task,
-    mappings::{CandidateDevice, DEVICE_NAMESPACE, Kind, QUERIES},
+    mappings::{CandidateDevice, DEVICE_NAMESPACE, QUERIES},
 };
 
 /// Includes connecting and stopping tasks, which must finish before an id is reused.
@@ -35,11 +35,9 @@ async fn get_candidates() -> Result<Vec<CandidateDevice>, MirajazzError> {
         .into_iter()
         .filter_map(|dev| {
             let id = format!("{DEVICE_NAMESPACE}-{}", dev.serial_number.as_ref()?);
-            let kind = Kind::from_vid_pid(dev.vendor_id, dev.product_id)?;
             Some(CandidateDevice {
                 id,
                 dev: dev.clone(),
-                kind,
             })
         })
         .collect())
