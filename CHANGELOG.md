@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [unreleased]
+
+First version of opendeck-n4pro, based on opendeck-akp05 `779a8c1`.
+
+- Support only the VSD Inside N4 Pro, with a separate plugin ID, device namespace and config folder.
+- Send touch strip taps as touch events with a position, instead of pressing the knob below. Set `strip_taps = "press"` for the old behaviour.
+- Switch profiles by swiping the touch strip.
+- Build and sign the macOS executable on macOS.
+
+The versions below are releases of opendeck-akp05.
+
 ## [0.12.0] - 2026-11-21
 
 - Render a continuous touch bar on the Mirabox N4E from firmware `02.014` and on the Streonor S10 Pro from `02.017` (#29). Set `bgpic = true` to test other devices.

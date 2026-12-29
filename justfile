@@ -5,8 +5,6 @@ release: bump tag
 package binaries="build/binaries":
     nix run .#package-plugin -- "{{binaries}}" build/opendeck-n4pro.plugin.zip
 
-build-all: build-linux build-win build-mac
-
 install-local: build-linux
     mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/opendeck/plugins/{{id}}"
     install -m755 build/binaries/opendeck-n4pro-linux "${XDG_CONFIG_HOME:-$HOME/.config}/opendeck/plugins/{{id}}/opendeck-n4pro-linux"
@@ -39,10 +37,12 @@ build-linux:
     nix build .#linux-static --out-link build/nix-linux
     install -m755 build/nix-linux/bin/opendeck-n4pro build/binaries/opendeck-n4pro-linux
 
+# Run on a Mac
 build-mac:
-    mkdir -p build/binaries
-    nix build .#macos-universal --out-link build/nix-macos
-    install -m755 build/nix-macos/bin/opendeck-n4pro build/binaries/opendeck-n4pro-mac
+    scripts/build-mac.sh --universal
+
+package-local:
+    scripts/package-local.sh
 
 build-win:
     mkdir -p build/binaries

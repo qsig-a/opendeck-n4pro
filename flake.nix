@@ -49,7 +49,16 @@
             p: p.pkgsBuildHost.rust-bin.stable.latest.default.override { targets = rustTargets; }
           );
         craneLib = mkCrane pkgs;
-        src = craneLib.cleanCargoSource ./.;
+        src = lib.fileset.toSource {
+          root = ./.;
+          fileset = lib.fileset.unions [
+            ./Cargo.toml
+            ./Cargo.lock
+            ./deny.toml
+            ./manifest.json # Read by a test.
+            ./src
+          ];
+        };
         common = {
           inherit src;
           strictDeps = true;
@@ -94,64 +103,6 @@
             fi
           '';
         };
-        # Match the SDK used by the former Docker build, now fetched and hash-pinned by Nix.
-        macSdk = pkgs.fetchzip {
-          url = "https://github.com/phracker/MacOSX-SDKs/releases/download/11.3/MacOSX11.3.sdk.tar.xz";
-          hash = "sha256-BoFWhRSHaD0j3dzDOFtGJ6DiRrdzMJhkjxztxCluFKo=";
-        };
-        macCrossCrane = (crane.mkLib pkgs).overrideToolchain (
-          p:
-          p.pkgsBuildHost.rust-bin.stable.latest.default.override {
-            targets = [
-              "x86_64-apple-darwin"
-              "aarch64-apple-darwin"
-            ];
-          }
-        );
-        macZigbuild = pkgs.callPackage ./nix/cargo-zigbuild.nix { };
-        macSlice =
-          arch:
-          macCrossCrane.buildPackage (
-            common
-            // {
-              doCheck = false;
-              nativeBuildInputs = [ macZigbuild ];
-              CARGO_BUILD_TARGET = "${arch}-apple-darwin";
-              cargoBuildCommand = "cargoWithProfile zigbuild --target ${arch}-apple-darwin";
-              SDKROOT = macSdk;
-              MACOSX_DEPLOYMENT_TARGET = "11.3";
-              # Zig needs a writable cache even in an isolated Nix build.
-              preBuild = ''
-                export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-cache"
-                export CARGO_ZIGBUILD_CACHE_DIR="$TMPDIR/zigbuild-cache"
-              '';
-            }
-          );
-        macLipo = if pkgs.stdenv.isDarwin then "lipo" else "llvm-lipo";
-        macOtool = if pkgs.stdenv.isDarwin then "otool" else "llvm-otool";
-        macUniversal =
-          pkgs.runCommand "opendeck-n4pro-macos-universal"
-            {
-              nativeBuildInputs = [ (if pkgs.stdenv.isDarwin then pkgs.cctools else pkgs.llvmPackages.llvm) ];
-            }
-            ''
-              mkdir -p "$out/bin"
-              ${macLipo} -create \
-                ${macSlice "x86_64"}/bin/opendeck-n4pro \
-                ${macSlice "aarch64"}/bin/opendeck-n4pro \
-                -output "$out/bin/opendeck-n4pro"
-              ${macLipo} "$out/bin/opendeck-n4pro" -verify_arch x86_64 arm64
-              for arch in x86_64 arm64; do
-                if ! ${macOtool} -arch "$arch" -l "$out/bin/opendeck-n4pro" | grep -E 'minos[[:space:]]+11\.3(\.0)?$' > /dev/null; then
-                  echo "macOS $arch release binary does not target macOS 11.3" >&2
-                  exit 1
-                fi
-              done
-              if ${macOtool} -L "$out/bin/opendeck-n4pro" | grep -qE '^[[:space:]]+/nix/store/'; then
-                echo "macOS release binary depends on a Nix store library" >&2
-                exit 1
-              fi
-            '';
         packagePlugin = pkgs.writeShellApplication {
           name = "package-plugin";
           runtimeInputs = [
@@ -172,7 +123,6 @@
         packages = {
           default = native;
           package-plugin = packagePlugin;
-          macos-universal = macUniversal;
         }
         // lib.optionalAttrs pkgs.stdenv.isLinux {
           linux-static = linuxStatic;
