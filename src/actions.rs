@@ -79,6 +79,16 @@ impl Action for LedBrightness {
         led_control::toggle_mute().await;
         refresh_gauges().await
     }
+
+    async fn touch_tap(
+        &self,
+        instance: &Instance,
+        settings: &Self::Settings,
+        _position: (u16, u16),
+        _hold: bool,
+    ) -> OpenActionResult<()> {
+        self.dial_down(instance, settings).await
+    }
 }
 
 #[derive(Serialize)]

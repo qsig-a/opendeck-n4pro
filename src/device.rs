@@ -11,18 +11,23 @@ use mirajazz::{
     device::Device, error::MirajazzError, images::convert_image_with_format,
     state::DeviceStateUpdate,
 };
-use openaction::{device_plugin, global_events::SetImageEvent};
+use openaction::{OpenActionResult, device_plugin, global_events::SetImageEvent};
 use tokio::time::{interval, timeout};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    DEVICES, config, inputs, led_control,
+    DEVICES,
+    config::{self, StripTaps},
+    inputs::{self, InputEvent},
+    led_control,
     managed_device::ManagedDevice,
     mappings::{
         COL_COUNT, CandidateDevice, DEVICE_NAME, DEVICE_TYPE, ENCODER_COUNT, KEY_COUNT,
         KEY_IMAGE_SIZE, PROTOCOL_VERSION, ROW_COUNT, STRIP_SIZE, TOUCH_IMAGE_SIZE, image_format,
         uses_full_strip,
     },
+    profiles,
+    touch::{Touch, TouchTracker},
 };
 
 /// Initializes a device and listens for events
@@ -84,7 +89,7 @@ pub async fn device_task(candidate: CandidateDevice, token: CancellationToken) {
                 return;
             }
             tokio::select! {
-                _ = device_events_task(&candidate, &device) => {},
+                _ = device_events_task(&candidate, &device, &cfg) => {},
                 _ = keepalive_task(&candidate, &device) => {},
             }
         } => {},
@@ -133,10 +138,12 @@ pub async fn connect(candidate: &CandidateDevice) -> Result<Device, MirajazzErro
 async fn device_events_task(
     candidate: &CandidateDevice,
     device: &ManagedDevice,
+    cfg: &config::Config,
 ) -> Result<(), MirajazzError> {
     log::info!("Connecting to {} for incoming events", candidate.id);
 
     let reader = device.get_reader();
+    let mut touch = TouchTracker::default();
 
     log::info!("Connected to {} for incoming events", candidate.id);
 
@@ -145,7 +152,7 @@ async fn device_events_task(
     loop {
         log::debug!("Reading updates...");
 
-        let updates = match inputs::read_updates(&reader).await {
+        let updates = match inputs::read_updates(&reader, &mut touch).await {
             Ok(updates) => updates,
             Err(e) => {
                 if !device.handle_error(&candidate.id, e) {
@@ -162,26 +169,54 @@ async fn device_events_task(
             let id = candidate.id.clone();
 
             match update {
-                DeviceStateUpdate::ButtonDown(key) => {
+                InputEvent::Device(DeviceStateUpdate::ButtonDown(key)) => {
                     device_plugin::key_down(id, key).await.unwrap()
                 }
-                DeviceStateUpdate::ButtonUp(key) => device_plugin::key_up(id, key).await.unwrap(),
-                DeviceStateUpdate::EncoderDown(encoder) => {
+                InputEvent::Device(DeviceStateUpdate::ButtonUp(key)) => {
+                    device_plugin::key_up(id, key).await.unwrap()
+                }
+                InputEvent::Device(DeviceStateUpdate::EncoderDown(encoder)) => {
                     device_plugin::encoder_down(id, encoder).await.unwrap();
                 }
-                DeviceStateUpdate::EncoderUp(encoder) => {
+                InputEvent::Device(DeviceStateUpdate::EncoderUp(encoder)) => {
                     device_plugin::encoder_up(id, encoder).await.unwrap();
                 }
-                DeviceStateUpdate::EncoderTwist(encoder, val) => {
+                InputEvent::Device(DeviceStateUpdate::EncoderTwist(encoder, val)) => {
                     device_plugin::encoder_change(id, encoder, val as i16)
                         .await
                         .unwrap();
+                }
+                InputEvent::Touch(touch) => {
+                    handle_touch(id, device, cfg, touch).await.unwrap();
                 }
             }
         }
     }
 
     Ok(())
+}
+
+async fn handle_touch(
+    id: String,
+    device: &ManagedDevice,
+    cfg: &config::Config,
+    touch: Touch,
+) -> OpenActionResult<()> {
+    match touch {
+        Touch::Tap { dial, x, y, hold } => match cfg.strip_taps {
+            StripTaps::Touch => device_plugin::touchscreen_press(id, dial, x, y, hold).await,
+            StripTaps::Press => {
+                device_plugin::encoder_down(id.clone(), dial).await?;
+                device_plugin::encoder_up(id, dial).await
+            }
+        },
+        // OpenDeck wakes a sleeping deck on its first input and ignores that
+        // input. It doesn't know about swipes, so report a touch instead.
+        Touch::Swipe(_) if device.is_sleeping().await => {
+            device_plugin::touchscreen_press(id, 0, 0, 0, false).await
+        }
+        Touch::Swipe(swipe) => profiles::switch(&id, cfg.swipe_profiles.as_deref(), swipe).await,
+    }
 }
 
 /// Sends periodic keepalives to the device to maintain connection

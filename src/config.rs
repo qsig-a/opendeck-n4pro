@@ -4,6 +4,16 @@ use std::path::PathBuf;
 
 use crate::led_config::LedConfig;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StripTaps {
+    /// Send a touch event with the tapped position.
+    #[default]
+    Touch,
+    /// Press the knob below, for actions that don't handle touch events.
+    Press,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -14,6 +24,11 @@ pub struct Config {
     pub bgpic: Option<bool>,
     /// Remove detected padding from full-width strip images when enabled.
     pub auto_crop: bool,
+    /// What a tap on the touch strip does.
+    pub strip_taps: StripTaps,
+    /// Profiles to swipe through, in order. `None` — all, alphabetically;
+    /// an empty list disables swiping.
+    pub swipe_profiles: Option<Vec<String>>,
     pub leds: LedConfig,
 }
 

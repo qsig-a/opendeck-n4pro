@@ -27,6 +27,8 @@ mod led_config;
 mod led_control;
 mod managed_device;
 mod mappings;
+mod profiles;
+mod touch;
 mod watcher;
 
 pub static DEVICES: LazyLock<RwLock<HashMap<String, Arc<ManagedDevice>>>> =
