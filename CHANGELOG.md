@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [unreleased]
 
+- New artwork: the plugin icon shows the N4 Pro, and each LED action has its own icon.
+- Explain the fifth knob and swiping in the README, with a picture.
+
+## [0.1.0] - 2026-12-29
+
 First version of opendeck-n4pro, based on opendeck-akp05 `779a8c1`.
 
 - Support only the VSD Inside N4 Pro, with a separate plugin ID, device namespace and config folder.
