@@ -12,13 +12,14 @@ use std::{
 };
 
 use image::{
-    DynamicImage, ImageDecoder, ImageEncoder, ImageReader, ImageResult, Rgb, RgbImage, Rgba,
-    RgbaImage,
+    DynamicImage, ImageDecoder, ImageEncoder, ImageError, ImageReader, ImageResult, Rgb, RgbImage,
+    Rgba, RgbaImage,
     codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder},
     imageops::FilterType,
 };
 
 use crate::{
+    animation::Animation,
     config::{self, Config},
     mappings::{KEY_IMAGE_SIZE, PANEL_SIZE, STRIP_SIZE},
 };
@@ -33,6 +34,8 @@ const MAX_KEY_PNG_BYTES: usize = 29_000;
 pub struct Background {
     /// Upright and exactly `PANEL_SIZE`.
     image: RgbImage,
+    /// Replaces `image` once its frames are loaded.
+    animation: Option<Animation>,
     /// Show the background through near-black pixels of key and dial images.
     pub see_through: bool,
 }
@@ -47,7 +50,7 @@ pub struct Backgrounds {
 impl Backgrounds {
     /// Loads the configured images, leaving out those that can't be used.
     pub fn from_config(config: &Config) -> Self {
-        let load = |path| Background::load(path, config.background_see_through);
+        let load = |path| Background::load(path, config);
         let default = config.background.as_deref().and_then(load);
         let profiles = config
             .profile_backgrounds
@@ -67,6 +70,7 @@ impl Backgrounds {
             let (width, height) = PANEL_SIZE;
             (!profiles.is_empty()).then(|| Background {
                 image: RgbImage::new(width as u32, height as u32),
+                animation: None,
                 see_through,
             })
         });
@@ -93,12 +97,27 @@ impl Backgrounds {
 
 impl Background {
     /// Loads an image, or returns `None` with a warning if it can't be used.
-    fn load(path: &Path, see_through: bool) -> Option<Self> {
+    fn load(path: &Path, config: &Config) -> Option<Self> {
         let path = resolve_path(path)?;
-        match load_image(&path) {
-            Ok(image) => {
+        let load = || {
+            // Opening a pipe or device could block forever.
+            if !path.metadata()?.is_file() {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file").into());
+            }
+            let animation = Animation::open(&path, config.background_fps)?;
+            let image = match &animation {
+                Some(animation) => animation.first_image()?,
+                None => load_image(&path)?,
+            };
+            Ok::<_, ImageError>((image, animation))
+        };
+        match load() {
+            Ok((image, animation)) => {
                 log::info!("Loaded background {}", path.display());
-                Some(Self::new(image, see_through))
+                Some(Self {
+                    animation,
+                    ..Self::new(image, config.background_see_through)
+                })
             }
             Err(err) => {
                 log::warn!("Ignoring background {}: {err}", path.display());
@@ -108,29 +127,42 @@ impl Background {
     }
 
     pub fn new(image: DynamicImage, see_through: bool) -> Self {
-        let (width, height) = PANEL_SIZE;
-        // Scales and crops around the centre to fill the panel.
-        let image = image.resize_to_fill(width as u32, height as u32, FilterType::Lanczos3);
         Self {
-            image: flatten(image),
+            image: fit_panel(image, FilterType::Lanczos3),
+            animation: None,
             see_through,
         }
     }
 
-    /// The part behind the touch strip, at the bottom of the panel.
-    pub fn strip(&self) -> RgbImage {
-        let (width, height) = (STRIP_SIZE.0 as u32, STRIP_SIZE.1 as u32);
-        let top = self.image.height() - height;
-        image::imageops::crop_imm(&self.image, 0, top, width, height).to_image()
+    /// What to show unless an animation is playing.
+    pub fn image(&self) -> &RgbImage {
+        &self.image
     }
 
-    /// The whole panel with `strip` drawn on it, so one frame updates both.
-    pub fn with_strip(&self, strip: &RgbImage) -> DynamicImage {
-        let mut image = self.image.clone();
-        let top = image.height() - strip.height();
-        image::imageops::replace(&mut image, strip, 0, i64::from(top));
-        DynamicImage::ImageRgb8(image)
+    pub fn animation(&self) -> Option<&Animation> {
+        self.animation.as_ref()
     }
+}
+
+/// Scales and crops around the centre to fill the panel.
+pub fn fit_panel(image: DynamicImage, filter: FilterType) -> RgbImage {
+    let (width, height) = PANEL_SIZE;
+    flatten(image.resize_to_fill(width as u32, height as u32, filter))
+}
+
+/// The part of a panel image behind the touch strip, at the bottom.
+pub fn crop_strip(panel: &RgbImage) -> RgbImage {
+    let (width, height) = (STRIP_SIZE.0 as u32, STRIP_SIZE.1 as u32);
+    let top = panel.height() - height;
+    image::imageops::crop_imm(panel, 0, top, width, height).to_image()
+}
+
+/// The whole panel with `strip` drawn on it, so one frame updates both.
+pub fn with_strip(panel: &RgbImage, strip: &RgbImage) -> RgbImage {
+    let mut image = panel.clone();
+    let top = image.height() - strip.height();
+    image::imageops::replace(&mut image, strip, 0, i64::from(top));
+    image
 }
 
 /// `~/` is the home folder. Other relative paths start in the config folder.
@@ -146,10 +178,6 @@ fn resolve_path(path: &Path) -> Option<PathBuf> {
 }
 
 fn load_image(path: &Path) -> ImageResult<DynamicImage> {
-    // Opening a pipe or device could block forever.
-    if !path.metadata()?.is_file() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file").into());
-    }
     let file = BufReader::new(std::fs::File::open(path)?);
     let mut decoder = ImageReader::new(file)
         .with_guessed_format()?

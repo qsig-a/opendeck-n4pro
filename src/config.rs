@@ -15,7 +15,7 @@ pub enum StripTaps {
     Press,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct Config {
     /// `None` — no vibration command sent; `Some(true|false)` — enable/disable
@@ -33,7 +33,25 @@ pub struct Config {
     pub profile_backgrounds: BTreeMap<String, PathBuf>,
     /// Show the background through near-black pixels of key and dial images.
     pub background_see_through: bool,
+    /// Animated backgrounds play at most this many frames per second.
+    pub background_fps: u32,
     pub leds: LedConfig,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            vibration: None,
+            bgpic: None,
+            auto_crop: false,
+            strip_taps: StripTaps::default(),
+            background: None,
+            profile_backgrounds: BTreeMap::new(),
+            background_see_through: false,
+            background_fps: 25,
+            leds: LedConfig::default(),
+        }
+    }
 }
 
 /// Loads `config.toml`, then applies `leds.toml` on top of it (if present) as
@@ -80,6 +98,7 @@ mod tests {
         assert_eq!(config.background, None);
         assert!(!config.background_see_through);
         assert!(config.profile_backgrounds.is_empty());
+        assert_eq!(config.background_fps, 25);
 
         let config: Config =
             toml::from_str("background = \"~/deck.png\"\nbackground_see_through = true").unwrap();

@@ -16,7 +16,7 @@ which supports many more decks. Use that plugin if you have a different one.
 | 10 LCD keys | Images, press and release |
 | 4 knobs | Turn and press. The deck doesn't report when a knob is released, so holding one isn't possible |
 | Knob LEDs | Color and brightness |
-| Background | A fixed image behind the keys and touch strip, optionally a different one per profile |
+| Background | An image, animated GIF or MP4 video behind the keys and touch strip, optionally a different one per profile |
 | Touch strip | One continuous image, taps with position, and swipes as an extra knob |
 | Vibration | On or off |
 | Sleep, wake and replugging | Yes |
@@ -105,6 +105,9 @@ auto_crop = false
 # Let the background show through black areas of key and knob images.
 background_see_through = false
 
+# Most frames per second for animated backgrounds, 1-30.
+background_fps = 25
+
 # Force the continuous strip on or off. Normally chosen by firmware version.
 # bgpic = true
 
@@ -126,7 +129,7 @@ the same settings without the `leds` prefix.
 
 ### Background image
 
-Set `background` to a PNG, JPEG or BMP file. It is scaled and cropped to fill the
+Set `background` to a PNG, JPEG, BMP, GIF or MP4 file. It is scaled and cropped to fill the
 800x480 screen, so an image of that size or shape fits exactly. The path can be
 absolute, start with `~/`, or be relative to the folder with `config.toml`. On
 Windows, put the path in single quotes: `'C:\Pictures\deck.png'`.
@@ -151,6 +154,20 @@ OpenDeck doesn't tell plugins which profile is active, so the plugin reads it fr
 OpenDeck's own files. If a future version of OpenDeck changes those, every profile
 uses `background`.
 
+### Animated backgrounds
+
+GIFs and MP4 videos play in a loop, also as profile backgrounds. Videos play without
+sound and must use the H.264 codec. HEVC, which iPhones often record, isn't supported.
+
+Short loops work best. An animation starts while the rest is still loading, so a large
+video can stutter the first time it plays. Very long ones are cut off, with a warning in
+the log.
+
+Animations with more than `background_fps` frames per second skip frames evenly, but play
+at their normal speed. For example, a 30 fps video plays at 15 fps by default, and at
+30 fps with `background_fps = 30`. A higher limit compresses detailed frames more. Lower
+it if keys and knobs respond slowly.
+
 ### Knob LED actions
 
 - **Knob LED Color** sets the color of all knob LEDs when you press the key.
@@ -164,7 +181,7 @@ return to your configuration.
 
 ### macOS
 
-With [Rust](https://rustup.rs) 1.88 or newer:
+With [Rust](https://rustup.rs) 1.92 or newer:
 
 ```sh
 scripts/build-mac.sh
