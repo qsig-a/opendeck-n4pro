@@ -57,6 +57,14 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      - name: Name the ZIP after the plugin version
+        run: |
+          version=$(jq -er .Version manifest.json)
+          if [[ "$GITHUB_EVENT_NAME" == push && "${GITHUB_REF_NAME#v}" != "$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME doesn't match version $version in manifest.json" >&2
+            exit 1
+          fi
+          echo "ARCHIVE=opendeck-n4pro-$version.plugin.zip" >> "$GITHUB_ENV"
       - uses: cachix/install-nix-action@v31
       - uses: actions/download-artifact@v8
         with:
@@ -64,17 +72,18 @@ jobs:
           merge-multiple: true
           path: binaries
       - name: Package all platforms
-        run: nix run .#package-plugin -- binaries opendeck-n4pro.plugin.zip
+        run: nix run .#package-plugin -- binaries "$ARCHIVE"
       # Releases carry the ZIP themselves. Run the workflow by hand for a test build.
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'workflow_dispatch'
         with:
           name: opendeck-n4pro.plugin
-          path: opendeck-n4pro.plugin.zip
+          path: ${{ env.ARCHIVE }}
           if-no-files-found: error
           retention-days: 7
       - name: Release
         if: github.event_name == 'push' && github.ref_type == 'tag'
         uses: softprops/action-gh-release@v3
         with:
-          files: opendeck-n4pro.plugin.zip
+          files: ${{ env.ARCHIVE }}
+          fail_on_unmatched_files: true
